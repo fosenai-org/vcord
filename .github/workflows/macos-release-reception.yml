@@ -49,6 +49,23 @@ jobs:
           (cd "$release" && shasum -a 256 install.sh *.tar.gz) > "$RUNNER_TEMP/results/asset.sha256"
           python3 tests/acceptance/mac-release-reception.py --release "$release" --tag "$TEST_TAG" --out "$RUNNER_TEMP/reception"
           cp "$RUNNER_TEMP/reception/report.json" "$RUNNER_TEMP/results/"
+      - name: Seal the tested archive for the release maintainer
+        if: vars.MACOS_RECEPTION_RECIPIENT != '' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          RECIPIENT_PEM: ${{ vars.MACOS_RECEPTION_RECIPIENT }}
+        run: |
+          set -eu
+          receipt="$RUNNER_TEMP/results"
+          archive="vcord-$TEST_TAG-macos-arm64.tar.gz"
+          cd "$RUNNER_TEMP/release/$TEST_TAG"
+          shasum -a 256 -c "$receipt/asset.sha256"
+          shasum -a 256 -c "$archive.sha256"
+          printf '%s\n' "$RECIPIENT_PEM" > "$RUNNER_TEMP/recipient.pem"
+          tar -cf "$RUNNER_TEMP/accepted-files.tar" "$archive" "$archive.sha256"
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER \
+            -in "$RUNNER_TEMP/accepted-files.tar" -out "$RUNNER_TEMP/accepted-files.cms" \
+            "$RUNNER_TEMP/recipient.pem"
+          mv "$RUNNER_TEMP/accepted-files.cms" "$receipt/"
       - name: Retain the reception report and digests
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
