@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+base=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ ! -d "$base/runtime" ]; then base=$(dirname -- "$base"); fi
+PYTHONPATH="$base/runtime" exec python3 -B -m cord_environment "$@"

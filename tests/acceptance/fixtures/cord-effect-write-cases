@@ -1,0 +1,54 @@
+#!/bin/sh
+set -eu
+
+HOME_DIR=${CORD_HOME:-$HOME}
+mkdir -p "$HOME_DIR"
+
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-V" ]; then
+  echo "cord 0.1.0-alpha.89"
+  exit 0
+fi
+if [ "${1:-}" = "log" ] && [ "${2:-}" = "ledger" ]; then
+  echo 'Durable production CallLedger by CallId (`call-ledger.sqlite`)'
+  echo 'Usage: cord log ledger [OPTIONS] [CALL_ID]'
+  exit 0
+fi
+if [ "${1:-}" = "log" ]; then
+  echo 'Commands:'
+  echo '  ledger      Durable production CallLedger by CallId'
+  exit 0
+fi
+if [ "${1:-}" = "recover" ]; then
+  echo 'Continue an interrupted CallId'
+  echo 'Usage: cord recover [OPTIONS] <CALL_ID>'
+  exit 0
+fi
+
+[ "${1:-}" = "__reference-protected-action" ] || exit 2
+[ "${2:-}" = "--owner-decision" ] || exit 2
+[ "${4:-}" = "--workspace-patch" ] || exit 2
+[ -n "${5:-}" ] && [ -f "$5" ] && [ ! -L "$5" ] || exit 2
+printf '%s\n' "$*" >"$HOME_DIR/.plg-effect-write-argv"
+
+case "${CORD_PLG_EG5_CASE:-deny}" in
+  deny)
+    [ "$3" = deny ] || exit 2
+    printf '%s\n' '{"call_id":"call-eg5-deny","command":"__reference-protected-action","human_action_required":false,"native_effect_count":0,"next":"cord log ledger call-eg5-deny --json","outcome":"not_executed","reason":"owner_declined","receipt":"not_run","result":"denied","target":"fixture.txt"}'
+    ;;
+  allow)
+    [ "$3" = allow ] || exit 2
+    printf '%s\n' '{"call_id":"call-eg5-allow","command":"__reference-protected-action","human_action_required":false,"native_effect_count":1,"next":"","outcome":"completed","reason":"completed","receipt":"durable","result":"completed","target":"fixture.txt"}'
+    ;;
+  unknown)
+    printf '%s\n' '{"call_id":"call-eg5-unknown","command":"__reference-protected-action","human_action_required":true,"native_effect_count":null,"next":"cord log ledger call-eg5-unknown --json","outcome":"","reason":"effect state is unknown","receipt":"unknown","result":"unknown","target":"fixture.txt"}'
+    exit 1
+    ;;
+  failed-empty)
+    printf '%s\n' '{"call_id":"","command":"__reference-protected-action","human_action_required":true,"native_effect_count":0,"next":"human_action_required: inspect the local runtime","outcome":"not_run","reason":"Binding is missing","receipt":"not_run","result":"failed","target":"fixture.txt"}'
+    exit 1
+    ;;
+  malformed)
+    printf '%s\n' '{not-json'
+    ;;
+  *) exit 2 ;;
+esac

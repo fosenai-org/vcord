@@ -1,0 +1,57 @@
+#!/bin/sh
+set -eu
+
+HOME_DIR=${CORD_HOME:-$HOME}
+mkdir -p "$HOME_DIR"
+
+case "${1:-}" in
+  --version|-V)
+    echo "cord 0.1.0-alpha.89"
+    exit 0
+    ;;
+  log)
+    if [ "${2:-}" = ledger ]; then
+      echo 'Durable production CallLedger by CallId (`call-ledger.sqlite`)'
+      echo 'Usage: cord log ledger [OPTIONS] [CALL_ID]'
+    else
+      echo 'Commands: ledger'
+    fi
+    exit 0
+    ;;
+  recover)
+    echo 'Continue an interrupted CallId'
+    echo 'Usage: cord recover [OPTIONS] <CALL_ID>'
+    exit 0
+    ;;
+  __local-reference-node-identity-onboard)
+    : >"$HOME_DIR/node-ready"
+    printf '%s\n' '{"command":"__local-reference-node-identity-onboard","result":"ready","disposition":"created","reason":"node ready","next":"","human_action_required":false}'
+    exit 0
+    ;;
+  __local-reference-owner-identity-onboard)
+    [ "${2:-}" = --consent ] && [ "${3:-}" = create ] || exit 2
+    : >"$HOME_DIR/owner-ready"
+    printf '%s\n' '{"command":"__local-reference-owner-identity-onboard","result":"ready","disposition":"created","reason":"owner ready","next":"","human_action_required":false}'
+    exit 0
+    ;;
+  __local-reference-adapter-onboard)
+    if [ ! -f "$HOME_DIR/node-ready" ]; then
+      printf '%s\n' '{"command":"__local-reference-adapter-onboard","result":"failed","next":"human_action_required: create a Cord Node identity in this home","reason":"Node identity is missing","human_action_required":true}'
+      exit 1
+    fi
+    if [ ! -f "$HOME_DIR/owner-ready" ]; then
+      printf '%s\n' '{"command":"__local-reference-adapter-onboard","result":"failed","next":"human_action_required: create a Cord Owner identity in this home","reason":"Owner identity is missing","human_action_required":true}'
+      exit 1
+    fi
+    printf '%s\n' '{"command":"__local-reference-adapter-onboard","result":"ready","binding_id":"binding-fixture","workspace_root":null,"reason":"adapter ready","next":"cord __local-reference-workspace-onboard","human_action_required":false}'
+    exit 0
+    ;;
+  __local-reference-workspace-onboard)
+    [ "$#" -eq 5 ] || exit 2
+    [ "$2" = --workspace ] && [ "$4" = --consent ] && [ "$5" = authorize ] || exit 2
+    printf '%s\n' "$*" >"$HOME_DIR/workspace-argv"
+    python3 -c 'import json,sys; print(json.dumps({"command":"__local-reference-workspace-onboard","result":"ready","disposition":"authorized","binding_id":"binding-fixture","workspace_root":sys.argv[1],"mutation_count":1,"reason":"workspace is Owner-authorized","next":"","human_action_required":False},separators=(",",":")))' "$3"
+    exit 0
+    ;;
+esac
+exit 2

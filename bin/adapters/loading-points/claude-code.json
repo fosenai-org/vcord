@@ -1,0 +1,34 @@
+{
+  "kind": "cord-plg-loading-point",
+  "name": "claude-code",
+  "home_dir": ".claude",
+  "instruction_file": ".claude/CLAUDE.md",
+  "hook": {
+    "file": ".claude/settings.json",
+    "format": "json-hooks",
+    "root_key": "hooks",
+    "events": [
+      "UserPromptSubmit",
+      "MessageDisplay",
+      "PreToolUse"
+    ],
+    "supported_events": [
+      "SessionStart",
+      "PostToolUse",
+      "PostToolUseFailure",
+      "Stop",
+      "PreCompact",
+      "UserPromptSubmit",
+      "MessageDisplay",
+      "PreToolUse"
+    ],
+    "activation": "Confirm hooks are enabled in /hooks and load a new session after installation."
+  },
+  "mcp": {
+    "file": ".claude.json",
+    "format": "json-mcp-servers",
+    "root_key": "mcpServers",
+    "server": "vcord",
+    "earlier_servers": ["cord-memory"]
+  }
+}

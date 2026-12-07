@@ -1,0 +1,113 @@
+name: Public receipt smoke
+on:
+  push:
+    branches: [codex/r3-ci-receipt-smoke]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.ref_protected || (github.event.repository.private && github.event_name == 'push' && github.ref == 'refs/heads/codex/r3-ci-receipt-smoke')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      source: ${{ steps.build.outputs.source }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - id: build
+        run: |
+          set -eu
+          archive="$RUNNER_TEMP/source.tar"
+          python3 scripts/public-ci/receipt.py source "$GITHUB_SHA" "$archive"
+          echo "source=$(sha256sum "$archive" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          mkdir "$RUNNER_TEMP/source" "$RUNNER_TEMP/bin"
+          tar -xf "$archive" -C "$RUNNER_TEMP/source"
+          cd "$RUNNER_TEMP/source/rust"
+          CARGO_PROFILE_DEV_DEBUG=0 CARGO_INCREMENTAL=0 cargo build --locked --bin cord-plg-native
+          cp target/debug/cord-plg-native "$RUNNER_TEMP/bin/native"
+      - id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/bin/native
+          if-no-files-found: error
+          retention-days: 7
+
+  observe:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      observation: ${{ steps.observe.outputs.digest }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/binary
+      - id: observe
+        env:
+          SOURCE_SHA256: ${{ needs.build.outputs.source }}
+          NATIVE_ARTIFACT_ID: ${{ needs.build.outputs.artifact }}
+        run: |
+          set -eu
+          mkdir "$RUNNER_TEMP/observed"
+          python3 scripts/public-ci/receipt.py observe "$RUNNER_TEMP/binary/native" "$RUNNER_TEMP/observed/receipt.json"
+          echo "digest=$(sha256sum "$RUNNER_TEMP/observed/receipt.json" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+      - id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: observed-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/observed/receipt.json
+          if-no-files-found: error
+          retention-days: 7
+
+  sign:
+    name: Sign observed receipt
+    needs: observe
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          artifact-ids: ${{ needs.observe.outputs.artifact }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/signed
+      - name: Sign the observer's exact bytes
+        working-directory: ${{ runner.temp }}/signed
+        env:
+          EXPECTED: ${{ needs.observe.outputs.observation }}
+        run: |
+          set -eu
+          test "$(sha256sum receipt.json | cut -d' ' -f1)" = "$EXPECTED"
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "$key"
+          openssl pkey -in "$key" -pubout -out issuer.pem
+          openssl dgst -sha256 -sign "$key" -out signature receipt.json
+      - id: upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: signed-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/signed/receipt.json
+            ${{ runner.temp }}/signed/issuer.pem
+            ${{ runner.temp }}/signed/signature
+          if-no-files-found: error
+          retention-days: 7
+      - name: Record the issuer and immutable artifact in the service log
+        working-directory: ${{ runner.temp }}/signed
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ARCHIVE_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          echo "VCORD_RECEIPT_ANCHOR $GITHUB_RUN_ID $GITHUB_RUN_ATTEMPT $ARTIFACT_ID $ARCHIVE_DIGEST $(sha256sum issuer.pem | cut -d' ' -f1)"

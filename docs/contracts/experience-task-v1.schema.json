@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cord-experience/task-v1",
+  "type": "object", "additionalProperties": false,
+  "required": ["schema", "mode", "trajectory_id", "task", "segments", "executions", "outcome", "cost", "unassigned", "provenance"],
+  "properties": {
+    "schema": {"const": "cord-experience/task-v1"}, "mode": {"const": "task"},
+    "managed_execution": {"type":"object", "description":"Native registered/spawned/terminal facts; independent consumer validates exact projection from original event material. Older records may omit this projection."},
+    "trajectory_id": {"type": "string", "pattern": "^task:work-[0-9a-f]{32}$"},
+    "task": {"type": "object", "additionalProperties": false,
+      "required": ["work_id", "world", "capsule_sha256", "parent_work_id", "joined_children", "closure_recorded", "current_completion", "open_obligations"],
+      "properties": {
+        "work_id": {"$ref": "#/$defs/work"}, "world": {"type": "string", "pattern": "^ws:[0-9a-f]{16}$"},
+        "capsule_sha256": {"$ref": "#/$defs/digest"}, "parent_work_id": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/work"}]},
+        "joined_children": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["work_id", "capsule_sha256"],
+          "properties": {"work_id": {"$ref": "#/$defs/work"}, "capsule_sha256": {"$ref": "#/$defs/digest"}}}},
+        "closure_recorded": {"type": "boolean"}, "current_completion": {"type": "object"}, "open_obligations": {"type": "integer", "minimum": 0}
+      }},
+    "segments": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["session_id", "event_refs", "steps"],
+      "properties": {
+        "session_id": {"type": "string", "pattern": "^ss:[0-9a-f]{16}$"},
+        "steps": {"$ref": "experience-v1.schema.json#/properties/steps"}, "content": {"type": "array", "items": {"type": "object"}},
+        "event_refs": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+          "required": ["sha256", "kind", "observation_id", "execution_id"], "properties": {
+            "sha256": {"$ref": "#/$defs/digest"}, "kind": {"type": "string"},
+            "observation_id": {"type": ["string", "null"]}, "execution_id": {"type": ["string", "null"]}}}}
+      }}},
+    "executions": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+      "required": ["execution_id", "event_sha256", "exit_code", "duration_ms", "duration_status", "result", "cancelled", "output_sha256"],
+      "properties": {"execution_id": {"type": "string"}, "event_sha256": {"$ref": "#/$defs/digest"},
+        "exit_code": {"type": ["integer", "null"]}, "duration_ms": {"type": ["integer", "null"], "minimum": 0},
+        "duration_status": {"enum": ["complete", "partial", "unknown"]}, "result": {"type": ["string", "null"]},
+        "cancelled": {"type": ["boolean", "null"]}, "output_sha256": {"type": ["string", "null"]}}}},
+    "outcome": {"oneOf": [{"type": "null"}, {"$ref": "experience-v1.schema.json#/properties/outcome"}]},
+    "cost": {"oneOf": [{"type": "null"}, {"$ref": "experience-v1.schema.json#/properties/cost"}]},
+    "unassigned": {"type": "object", "additionalProperties": false, "required": ["scope", "count"],
+      "properties": {"scope": {"const": "world"}, "count": {"type": "integer", "minimum": 0}}},
+    "requirements": {"type": "object", "description": "C1: the task report's requirement statuses without free text (kind, text digest, status, by, has_criterion) and their counts; a consumer rebuilds each from declarations and executions. Older records omit the field.",
+      "required": ["total", "current", "without_current_backing", "without_criterion", "items"]},
+    "declarations": {"type": "array", "description": "C1: the agent's declarations of this task's capsule chain, copied from the projection ledger as recorded — obligation sources, requirement backings (check or run, optional criterion) and requirement interpretations (reading, unspecified points). Claims, not facts: a consumer rebuilds the completion report's requirement statuses from them plus executions. Older records omit the field.",
+      "items": {"type": "object", "required": ["kind", "ts", "capsule_sha256"],
+        "properties": {"kind": {"enum": ["obligation_source", "requirement_backing", "requirement_interpretation"]}, "ts": {"type": "string"},
+          "capsule_sha256": {"$ref": "#/$defs/digest"}, "work_id": {"type": ["string", "null"]},
+          "sources": {"type": "array"}, "backings": {"type": "array"}, "items": {"type": "array"}}}},
+    "provenance": {"$ref": "experience-v1.schema.json#/properties/provenance"},
+    "environment": {"type": "object", "additionalProperties": false,
+      "required": ["run_id", "task", "material_root", "run_metadata", "results", "rounds"], "properties": {
+        "run_id": {"type": "string"}, "task": {"type": "string"}, "material_root": {"type": "string"},
+        "run_metadata": {"$ref": "#/$defs/material"}, "results": {"$ref": "#/$defs/material"},
+        "rounds": {"type": "array", "items": {"type": "object", "additionalProperties": false,
+          "required": ["round", "attempt_id", "work_id", "session", "external", "usage"], "properties": {
+            "round": {"type": "string"}, "attempt_id": {"type": "string"}, "work_id": {"$ref": "#/$defs/work"}, "session": {"type": ["string", "null"]},
+            "external": {"$ref": "experience-v1.schema.json#/properties/outcome/properties/external"},
+            "usage": {"type": "object", "additionalProperties": false, "required": ["valid", "input", "output", "cache_read", "cache_creation", "agent_wall_s"],
+              "properties": {"valid": {"type": ["boolean", "null"]}, "input": {"$ref": "#/$defs/count"}, "output": {"$ref": "#/$defs/count"},
+                "cache_read": {"$ref": "#/$defs/count"}, "cache_creation": {"$ref": "#/$defs/count"}, "agent_wall_s": {"type": ["number", "null"], "minimum": 0}}}
+          }}}
+      }}
+  },
+  "$defs": {
+    "work": {"type": "string", "pattern": "^work-[0-9a-f]{32}$"}, "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "count": {"type": ["integer", "null"], "minimum": 0},
+    "material": {"type": "object", "additionalProperties": false, "required": ["path", "sha256"],
+      "properties": {"path": {"type": "string"}, "sha256": {"$ref": "#/$defs/digest"}}}
+  }
+}

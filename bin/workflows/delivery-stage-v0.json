@@ -1,0 +1,16 @@
+{
+  "kind": "cord-workflow-spec",
+  "id": "delivery-stage/v0",
+  "phases": [
+    {"name": "work", "exit": {"known": ["objective", "constraints"]}},
+    {"name": "delivery_checked", "enter": {
+      "required_verifications": ["delivery"]
+    }, "exit": {
+      "required_verifications": ["delivery"]
+    }},
+    {"name": "finish", "terminal": true, "enter": {
+      "required_verifications": ["delivery"],
+      "unresolved_empty_or_carry_over": true
+    }}
+  ]
+}

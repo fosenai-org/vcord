@@ -1,0 +1,12 @@
+{
+  "kind": "cord-workflow-spec",
+  "id": "current-requirements/v0",
+  "requirements": {
+    "declared_goal": ["review", "final"],
+    "retained_constraints": ["review", "final"]
+  },
+  "phases": [
+    {"name": "work", "exit": {"known": ["objective", "constraints"]}},
+    {"name": "finish", "terminal": true, "enter": {"unresolved_empty_or_carry_over": true}}
+  ]
+}

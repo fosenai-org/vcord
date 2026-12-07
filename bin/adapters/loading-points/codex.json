@@ -1,0 +1,43 @@
+{
+  "kind": "cord-plg-loading-point",
+  "name": "codex",
+  "home_dir": ".codex",
+  "instruction_file": ".codex/AGENTS.md",
+  "hook": {
+    "file": ".codex/hooks.json",
+    "format": "json-hooks",
+    "root_key": "hooks",
+    "supported_events": [
+      "SessionStart",
+      "PostToolUse",
+      "Stop",
+      "PreCompact",
+      "UserPromptSubmit"
+    ],
+    "activation": "Open /hooks to review and trust these definitions; hooks must be enabled. Reload the host after installation."
+  },
+  "sandbox": {
+    "file": ".codex/config.toml",
+    "format": "toml-permission-profile",
+    "profile": "cord-plg",
+    "grant_dirs": [
+      "workspace-checkpoints",
+      "ledger"
+    ],
+    "base": {
+      ":root": "read",
+      ":tmpdir": "write",
+      ":slash_tmp": "write"
+    },
+    "workspace_roots": {
+      ".": "write"
+    }
+  },
+  "mcp": {
+    "file": ".codex/config.toml",
+    "format": "toml-mcp-servers",
+    "table": "mcp_servers",
+    "server": "vcord",
+    "earlier_servers": ["cord_memory"]
+  }
+}

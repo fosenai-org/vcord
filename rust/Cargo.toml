@@ -1,0 +1,20 @@
+[package]
+name = "cord-plg-kernel"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Cord PLG native Git hot paths with explicit cold-path compatibility"
+
+[dependencies]
+fancy-regex = "0.18"
+libc = "0.2"
+regex = "1"
+regex-syntax = "0.8"
+serde_json = { version = "1", features = ["arbitrary_precision"] }
+sha2 = "0.10"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+

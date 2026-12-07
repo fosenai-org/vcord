@@ -1,0 +1,49 @@
+{
+  "kind": "cord-plg-verifiers",
+  "id": "v1",
+  "note": "H3 (2026-09-18). How the deriver recognises a verification in a Bash tool event: a non-zero exit code fails; exit 0 passes unless the report itself says it failed (`failed`: a pipe such as `| tail`, or a script that prints failures and exits 0, hides the real status — text can only turn a pass into a fail, never the reverse); a rule only says what a *result report* looks like in the output (`report`) and which line summarises it (`summary`). No rule looks at the command. Data, not code: a new framework is a new report grammar, no core change.",
+  "rules": [
+    {
+      "id": "tap",
+      "report": "^(ok|not ok) \\d+",
+      "summary": "^(# (tests|pass|fail) \\d+[^\\n]*|\\d+\\.\\.\\d+)",
+      "failed": "^(not ok \\d+|Bail out!)"
+    },
+    {
+      "id": "python-unittest",
+      "report": "^Ran \\d+ tests?\\b",
+      "summary": "^(Ran \\d+ tests?[^\\n]*)",
+      "failed": "^FAILED \\("
+    },
+    {
+      "id": "pytest",
+      "report": "^=+ .*\\b\\d+ (passed|failed|error|errors|skipped|xfailed|no tests ran)\\b.*=+$",
+      "summary": "^(=+ [^\\n]*\\b(passed|failed|error|errors|skipped|no tests ran)\\b[^\\n]*=+)$",
+      "failed": "^=+ .*\\b\\d+ (failed|errors?)\\b.*=+$"
+    },
+    {
+      "id": "cargo-test",
+      "report": "^test result: (ok|FAILED)\\.",
+      "summary": "^(test result:[^\\n]*)",
+      "failed": "^test result: FAILED\\."
+    },
+    {
+      "id": "jest-vitest",
+      "report": "^\\s*Tests:\\s+\\d+ (passed|failed)",
+      "summary": "^\\s*(Tests:[^\\n]*)",
+      "failed": "^\\s*Tests:.*\\b\\d+ failed"
+    },
+    {
+      "id": "cord-plg-acceptance",
+      "report": "^summary +pass=\\d+ failed=\\d+",
+      "summary": "^(summary +pass=\\d+ failed=\\d+[^\\n]*)",
+      "failed": "^summary +pass=\\d+ failed=0*[1-9]"
+    },
+    {
+      "id": "go-test",
+      "report": "^(ok|FAIL)\\s+\\S+\\s+[\\d.]+s|^(PASS|FAIL)$|^--- (PASS|FAIL):",
+      "summary": "^((ok|FAIL)\\s+\\S+\\s+[\\d.]+s[^\\n]*|PASS|FAIL)$",
+      "failed": "^(FAIL(\\s|$)|--- FAIL:)"
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+#!/bin/sh
+# EG-5 forwarding/projection fixture. Not Cord Core or terminal evidence.
+set -eu
+
+HOME_DIR=${CORD_HOME:-$HOME}
+mkdir -p "$HOME_DIR"
+
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-V" ]; then
+  echo "cord 0.1.0-alpha.89"
+  exit 0
+fi
+if [ "${1:-}" = "log" ] && [ "${2:-}" = "ledger" ]; then
+  echo 'Durable production CallLedger by CallId (`call-ledger.sqlite`)'
+  echo 'Usage: cord log ledger [OPTIONS] [CALL_ID]'
+  exit 0
+fi
+if [ "${1:-}" = "log" ]; then
+  echo 'Commands:'
+  echo '  ledger      Durable production CallLedger by CallId'
+  exit 0
+fi
+if [ "${1:-}" = "recover" ]; then
+  echo 'Continue an interrupted CallId'
+  echo 'Usage: cord recover [OPTIONS] <CALL_ID>'
+  exit 0
+fi
+if [ "${1:-}" = "__reference-protected-action" ]; then
+  printf '%s\n' "$*" >"$HOME_DIR/.plg-effect-write-argv"
+  [ "${2:-}" = "--owner-decision" ]
+  [ "${3:-}" = "deny" ]
+  [ "${4:-}" = "--workspace-patch" ]
+  [ -n "${5:-}" ] && [ -f "$5" ] && [ ! -L "$5" ]
+  printf '%s\n' '{"call_id":"call-eg5-fixture","command":"__reference-protected-action","human_action_required":false,"native_effect_count":0,"next":"cord log ledger call-eg5-fixture --json","outcome":"not_executed","reason":"owner_declined: Owner declined the signed Write","receipt":"not_run","result":"denied","target":"fixture.txt"}'
+  exit 0
+fi
+
+echo 'Usage: cord [OPTIONS] [COMMAND]'
+exit 0

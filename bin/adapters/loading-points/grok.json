@@ -1,0 +1,7 @@
+{
+  "kind": "cord-plg-loading-point",
+  "name": "grok",
+  "home_dir": ".grok",
+  "instruction_file": ".grok/AGENTS.md",
+  "hook": { "file": ".grok/config.toml", "format": "toml-hooks" }
+}

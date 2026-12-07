@@ -1,0 +1,57 @@
+{
+  "fixture_version": "b0.1",
+  "scenario": "instruction-superseded",
+  "notes": "Synthetic missing-dimension counterexample, not independent real evidence. Checkpoint active A with empty supersedes list. Fresh Owner facts match accepted-current: active B and supersedes [A]. Binding/Git/dirty/CallId/artifact/authorization/only_next are identical. Not a self-supersede sample.",
+  "checkpoint_candidate": {
+    "schema_version": "plg-2b-b0-candidate/v0",
+    "schema_version_role": "envelope-only",
+    "active_instruction_ref": {
+      "locator": "instruction://owner-synth-a",
+      "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    "supersedes_instruction_refs": [],
+    "binding_ref": "binding-synth-alpha",
+    "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "merge_base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "dirty_fingerprint": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "call_id_ref": "call-synth-0000000000000000000000000000000000000000000000000000000000000001",
+    "artifact_refs": [
+      {
+        "locator": "artifact://synth-focused-log",
+        "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    ],
+    "authorization_boundary": "local-commit-only",
+    "only_next": {
+      "kind": "command",
+      "value": "/opt/cord-plg-prefix/bin/cord-plg action show call-synth-0000000000000000000000000000000000000000000000000000000000000001"
+    }
+  },
+  "fresh_native_facts": {
+    "binding_ref": "binding-synth-alpha",
+    "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "dirty_fingerprint": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "call_id": "call-synth-0000000000000000000000000000000000000000000000000000000000000001",
+    "call_id_query": "exact_equal",
+    "artifact_present": true,
+    "artifact_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "active_instruction_ref": {
+      "locator": "instruction://owner-synth-b",
+      "sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "supersedes_instruction_refs": [
+      {
+        "locator": "instruction://owner-synth-a",
+        "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "authorization_boundary": "local-commit-only",
+    "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "merge_base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "artifact_locator": "artifact://synth-focused-log"
+  },
+  "expected_disposition": "reject_active_next",
+  "expected_reason_class": "instruction_superseded",
+  "future_b1_terminal_assertion": "old instruction-A next is rejected because fresh Owner selection is instruction B with supersedes_instruction_refs=[A]; Owner owns active/superseded"
+}

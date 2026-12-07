@@ -1,0 +1,44 @@
+#!/bin/sh
+set -eu
+
+HOME_DIR=${CORD_HOME:-$HOME}
+mkdir -p "$HOME_DIR"
+
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-V" ]; then
+  echo "cord 0.1.0-alpha.89"
+  exit 0
+fi
+if [ "${1:-}" = "log" ] && [ "${2:-}" = "ledger" ]; then
+  echo 'Durable production CallLedger by CallId (`call-ledger.sqlite`)'
+  echo 'Usage: cord log ledger [OPTIONS] [CALL_ID]'
+  exit 0
+fi
+if [ "${1:-}" = "log" ]; then
+  echo 'Commands:'
+  echo '  ledger      Durable production CallLedger by CallId'
+  exit 0
+fi
+if [ "${1:-}" = "recover" ]; then
+  echo 'Continue an interrupted CallId'
+  echo 'Usage: cord recover [OPTIONS] <CALL_ID>'
+  exit 0
+fi
+
+[ "$#" -eq 11 ] || exit 2
+[ "$1" = "__reference-protected-action" ] || exit 2
+[ "$2" = "--owner-decision" ] && [ "$3" = "deny" ] || exit 2
+[ "$4" = "--proposal-path" ] && [ "$5" = "src/example.txt" ] || exit 2
+[ "$6" = "--proposal-content" ] && [ -f "$7" ] && [ ! -L "$7" ] || exit 2
+[ "$8" = "--proposal-old-sha256" ] && [ -n "$9" ] || exit 2
+[ "${10}" = "--proposal-content-sha256" ] && [ -n "${11}" ] || exit 2
+printf '%s\n' "$*" >"$HOME_DIR/.plg-effect-proposal-argv"
+case "${CORD_PLG_P3_PROPOSAL_CASE:-deny}" in
+  deny)
+    printf '%s\n' '{"call_id":"call-p3-proposal-deny","command":"__reference-protected-action","human_action_required":false,"native_effect_count":0,"next":"cord log ledger call-p3-proposal-deny --json","outcome":"not_executed","reason":"owner_declined","receipt":"not_run","result":"denied","target":"src/example.txt"}'
+    ;;
+  failed-empty)
+    printf '%s\n' '{"call_id":"","command":"__reference-protected-action","human_action_required":true,"native_effect_count":0,"next":"inspect the failure, then resubmit the same local proposal; do not run the legacy demo","outcome":"not_run","reason":"production ledger unavailable","receipt":"not_run","result":"failed","target":"src/example.txt"}'
+    exit 1
+    ;;
+  *) exit 2 ;;
+esac

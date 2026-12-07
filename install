@@ -1,0 +1,6 @@
+#!/bin/sh
+# First-run entry for a Cord test pack. The user only runs ./install.
+set -eu
+HERE=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+export CORD_PLG_PACK_ROOT="$HERE"
+exec "$HERE/bin/cord-plg" install "$@"

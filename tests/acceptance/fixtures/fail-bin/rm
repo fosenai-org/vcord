@@ -1,0 +1,11 @@
+#!/bin/sh
+# Allow the pre-install stale-stage cleanup, but fail cleanup of a real stage.
+last=
+for arg in "$@"; do
+  last=$arg
+done
+if [ "${CORD_PLG_FIXTURE_FAIL_RM:-0}" = 1 ] && [ -d "$last" ]; then
+  printf '%s\n' 'fixture rm failure' >&2
+  exit 72
+fi
+exec /bin/rm "$@"

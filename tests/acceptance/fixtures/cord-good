@@ -1,0 +1,32 @@
+#!/bin/sh
+# Fixture Cord CLI with the required PLG-0 capability surface.
+# Not Cord Core. Used only by black-box installer tests.
+
+if [ "$1" = "--version" ] || [ "$1" = "-V" ]; then
+  echo "cord 0.1.0-alpha.89"
+  exit 0
+fi
+
+if [ "$1" = "log" ] && [ "${2:-}" = "ledger" ]; then
+  echo "Durable production CallLedger by CallId (\`call-ledger.sqlite\`)"
+  echo
+  echo "Usage: cord log ledger [OPTIONS] [CALL_ID]"
+  exit 0
+fi
+
+if [ "$1" = "log" ]; then
+  echo "Commands:"
+  echo "  ledger      Durable production CallLedger by CallId"
+  echo "Usage: cord log <COMMAND>"
+  exit 0
+fi
+
+if [ "$1" = "recover" ]; then
+  echo "Continue an interrupted CallId"
+  echo
+  echo "Usage: cord recover [OPTIONS] <CALL_ID>"
+  exit 0
+fi
+
+echo "Usage: cord [OPTIONS] [COMMAND]"
+exit 0

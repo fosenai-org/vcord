@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "cord-experience/v1",
+  "title": "cord-experience/v1 trajectory",
+  "type": "object",
+  "required": ["schema", "trajectory_id", "mode", "source", "steps", "outcome", "cost", "provenance"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": "cord-experience/v1"},
+    "trajectory_id": {"type": "string", "pattern": "^tr:[0-9a-f]{16}$"},
+    "mode": {"enum": ["local", "environment"]},
+    "source": {
+      "type": "object",
+      "required": ["host", "workspace", "started", "ended", "end_kind"],
+      "additionalProperties": false,
+      "properties": {
+        "host": {"type": ["string", "null"]},
+        "workspace": {"type": ["string", "null"], "pattern": "^ws:[0-9a-f]{16}$"},
+        "started": {"$ref": "#/$defs/time_or_null"},
+        "ended": {"$ref": "#/$defs/time_or_null"},
+        "end_kind": {"enum": ["stopped", "killed", "compacted", null]}
+      }
+    },
+    "steps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["t", "tool", "kind"],
+        "additionalProperties": false,
+        "properties": {
+          "t": {"type": ["integer", "null"]},
+          "tool": {"type": "string"},
+          "kind": {"enum": ["edit", "verification", "command", "read", "other"]},
+          "files": {"type": "integer", "minimum": 0},
+          "command": {"type": "string"},
+          "exit_code": {"type": ["integer", "null"]},
+          "output_sha256": {"type": ["string", "null"]},
+          "duration_ms": {"type": "integer", "minimum": 0},
+          "duration_status": {"enum": ["complete", "partial", "unknown"]},
+          "background_task_id": {"type": "string", "pattern": "."},
+          "verification": {
+            "type": "object",
+            "required": ["outcome", "by", "rule"],
+            "additionalProperties": false,
+            "properties": {
+              "outcome": {"enum": ["pass", "fail"]},
+              "by": {"enum": ["cord", "grammar"]},
+              "rule": {"type": "string"}
+            }
+          },
+          "redundant": {"type": "boolean"},
+          "possibly_redundant": {"type": "boolean"}
+        }
+      }
+    },
+    "outcome": {
+      "type": "object",
+      "required": ["verifications", "final_verification", "fail_to_pass", "external"],
+      "additionalProperties": false,
+      "properties": {
+        "verifications": {"type": "integer", "minimum": 0},
+        "final_verification": {"enum": ["pass", "fail", "none"]},
+        "fail_to_pass": {"type": "boolean"},
+        "external": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "required": ["tests_passed", "tests_total", "reward", "agent_timed_out"],
+              "additionalProperties": false,
+              "properties": {
+                "tests_passed": {"type": ["integer", "null"], "minimum": 0},
+                "tests_total": {"type": ["integer", "null"], "minimum": 0},
+                "reward": {"type": ["number", "null"]},
+                "agent_timed_out": {"type": ["boolean", "null"]}
+              }
+            }
+          ]
+        }
+      }
+    },
+    "cost": {
+      "type": "object",
+      "required": ["wall_s", "tool_calls", "verification_runs", "verification_time_s",
+                   "redundant_verifications", "redundant_time_s",
+                   "possibly_redundant_verifications", "possibly_redundant_time_s", "tokens"],
+      "additionalProperties": false,
+      "properties": {
+        "wall_s": {"type": ["integer", "null"]},
+        "tool_calls": {"type": "integer", "minimum": 0},
+        "verification_runs": {"type": "integer", "minimum": 0},
+        "verification_time_s": {"type": "number", "minimum": 0},
+        "verification_complete_time_ms": {"type": "integer", "minimum": 0},
+        "verification_complete_calls": {"type": "integer", "minimum": 0},
+        "verification_partial_time_ms": {"type": "integer", "minimum": 0},
+        "verification_partial_calls": {"type": "integer", "minimum": 0},
+        "verification_unknown_time_ms": {"type": ["integer", "null"], "minimum": 0},
+        "verification_unknown_calls": {"type": "integer", "minimum": 0},
+        "verification_time_ms": {"type": "integer", "minimum": 0},
+        "unclassified_command_complete_time_ms": {"type": "integer", "minimum": 0},
+        "unclassified_command_complete_calls": {"type": "integer", "minimum": 0},
+        "unclassified_command_partial_time_ms": {"type": "integer", "minimum": 0},
+        "unclassified_command_partial_calls": {"type": "integer", "minimum": 0},
+        "unclassified_command_unknown_time_ms": {"type": ["integer", "null"], "minimum": 0},
+        "unclassified_command_unknown_calls": {"type": "integer", "minimum": 0},
+        "unclassified_command_time_ms": {"type": "integer", "minimum": 0},
+        "verification_unknown_time_runs": {"type": "integer", "minimum": 0},
+        "unclassified_command_unknown_time_calls": {"type": "integer", "minimum": 0},
+        "unclassified_command_calls": {"type": "integer", "minimum": 0},
+        "timing_scope": {"type": "string"},
+        "redundant_verifications": {"type": "integer", "minimum": 0},
+        "redundant_time_s": {"type": "number", "minimum": 0},
+        "possibly_redundant_verifications": {"type": "integer", "minimum": 0},
+        "possibly_redundant_time_s": {"type": "number", "minimum": 0},
+        "tokens": {
+          "oneOf": [
+            {"type": "null"},
+            {
+              "type": "object",
+              "required": ["input", "output", "cache_read", "cache_creation"],
+              "additionalProperties": false,
+              "properties": {
+                "input": {"type": ["integer", "null"], "minimum": 0},
+                "output": {"type": ["integer", "null"], "minimum": 0},
+                "cache_read": {"type": ["integer", "null"], "minimum": 0},
+                "cache_creation": {"type": ["integer", "null"], "minimum": 0}
+              }
+            }
+          ]
+        },
+        "agent_wall_s": {"type": ["number", "null"], "minimum": 0}
+      }
+    },
+    "provenance": {
+      "type": "object",
+      "required": ["exporter", "rules_sha256", "redaction", "exported"],
+      "additionalProperties": false,
+      "properties": {
+        "exporter": {"type": "string"},
+        "rules_sha256": {"type": ["string", "null"]},
+        "redaction": {"enum": ["default", "with-text"]},
+        "exported": {"$ref": "#/$defs/time"}
+      }
+    },
+    "environment": {
+      "type": "object",
+      "required": ["batch", "run", "task", "round", "arm", "settings", "model", "start_state"],
+      "additionalProperties": false,
+      "properties": {
+        "batch": {"type": "string"},
+        "run": {"type": "string"},
+        "task": {"type": "string"},
+        "round": {"type": ["string", "null"]},
+        "arm": {"type": ["string", "null"]},
+        "settings": {"type": "object"},
+        "model": {"type": ["string", "null"]},
+        "start_state": {"type": ["string", "null"], "pattern": "^tree:[0-9a-f]{40}$"}
+      }
+    },
+    "content": {
+      "type": "object",
+      "required": ["prompt", "transcript", "final_diff"],
+      "additionalProperties": false,
+      "properties": {
+        "prompt": {"type": ["string", "null"]},
+        "transcript": {"type": ["string", "null"]},
+        "final_diff": {"type": ["string", "null"]}
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"mode": {"const": "environment"}}},
+      "then": {"required": ["environment", "content"]},
+      "else": {"not": {"anyOf": [{"required": ["environment"]}, {"required": ["content"]}]}}
+    }
+  ],
+  "$defs": {
+    "time": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"},
+    "time_or_null": {"oneOf": [{"type": "null"}, {"$ref": "#/$defs/time"}]}
+  }
+}

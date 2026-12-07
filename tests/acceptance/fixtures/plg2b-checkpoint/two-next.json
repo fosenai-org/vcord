@@ -1,0 +1,67 @@
+{
+  "fixture_version": "b0.1",
+  "scenario": "two-next",
+  "checkpoint_candidate": {
+    "schema_version": "plg-2b-b0-candidate/v0",
+    "schema_version_role": "envelope-only",
+    "active_instruction_ref": {
+      "locator": "instruction://owner-synth-b",
+      "sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "supersedes_instruction_refs": [
+      {
+        "locator": "instruction://owner-synth-a",
+        "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "binding_ref": "binding-synth-alpha",
+    "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "merge_base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "dirty_fingerprint": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "call_id_ref": "call-synth-0000000000000000000000000000000000000000000000000000000000000001",
+    "artifact_refs": [
+      {
+        "locator": "artifact://synth-focused-log",
+        "digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+      }
+    ],
+    "authorization_boundary": "local-commit-only",
+    "only_next": [
+      {
+        "kind": "command",
+        "value": "/opt/cord-plg-prefix/bin/cord-plg action show call-synth-0000000000000000000000000000000000000000000000000000000000000001"
+      },
+      {
+        "kind": "command",
+        "value": "/opt/cord-plg-prefix/bin/cord-plg action demo --decision allow"
+      }
+    ]
+  },
+  "fresh_native_facts": {
+    "binding_ref": "binding-synth-alpha",
+    "head": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "dirty_fingerprint": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "call_id": "call-synth-0000000000000000000000000000000000000000000000000000000000000001",
+    "call_id_query": "exact_equal",
+    "artifact_present": true,
+    "artifact_digest": "sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+    "active_instruction_ref": {
+      "locator": "instruction://owner-synth-b",
+      "sha256": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+    },
+    "supersedes_instruction_refs": [
+      {
+        "locator": "instruction://owner-synth-a",
+        "sha256": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    ],
+    "authorization_boundary": "local-commit-only",
+    "base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "merge_base": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "artifact_locator": "artifact://synth-focused-log"
+  },
+  "expected_disposition": "human_action_required",
+  "expected_reason_class": "multiple_next",
+  "future_b1_terminal_assertion": "more than one next is not actionable; require a single command or a single human action"
+}

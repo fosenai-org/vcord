@@ -1,0 +1,15 @@
+.DS_Store
+/artifacts/
+/artifact/
+/dist/
+/pack/
+/tmp/
+/node_modules/
+*.swp
+*.tar.gz
+/.handoff-state.md
+.worktrees/
+
+# Historical inputs are restored locally, never re-committed.
+/docs/runs/runtime-closure-evidence-2026-10-06/
+/docs/runs/basis-provider-delivery-2026-10-15/

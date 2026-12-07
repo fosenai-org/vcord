@@ -1,0 +1,7 @@
+# Names in listed code that are not dependencies: "<file> <named file> <reason>".
+bin/lib/plg-ledger.sh tests/eval/two-arm.sh a report's not_measured reason
+tests/acceptance/beta1-one-line-install.sh tests/acceptance/run.sh the message when PLG_TEST_NATIVE_DIR is unset
+tests/eval/standalone_install_safety.py tests/acceptance/run.sh the retired checks a case replaced
+tests/eval/standalone_install_safety.py tests/acceptance/beta1-start-install-projection.sh the retired suite a case replaced
+tests/acceptance/contract-anchors.py tests/acceptance/contract-anchors.baseline.json read only by the private contract check; the public runner loads the lexers
+tests/eval/standalone_install_safety.py tests/eval/optional_skill.py the retired check a case replaced

@@ -1,0 +1,11 @@
+{
+  "kind": "cord-workflow-spec",
+  "id": "final-task/v0",
+  "phases": [
+    {"name": "work", "exit": {"known": ["objective", "constraints"]}},
+    {"name": "finish", "terminal": true, "enter": {
+      "required_verifications": ["review", "final"],
+      "unresolved_empty_or_carry_over": true
+    }}
+  ]
+}

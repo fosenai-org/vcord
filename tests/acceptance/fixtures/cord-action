@@ -1,0 +1,164 @@
+#!/bin/sh
+# Fixture Core for PLG-1 Action projection tests. Not Cord Core.
+set -eu
+
+HOME_DIR=${CORD_HOME:-.}
+STATE=$HOME_DIR/.plg-action-fixture
+DEMO=$HOME_DIR/reference-workspace/cord-protected-demo.txt
+mkdir -p "$HOME_DIR"
+
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-V" ]; then
+  echo "cord 0.1.0-alpha.89"
+  exit 0
+fi
+
+if [ "${1:-}" = "log" ] && [ "${2:-}" = "ledger" ]; then
+  if [ "${3:-}" = "--help" ] || [ -z "${3:-}" ]; then
+    echo "Durable production CallLedger by CallId (\`call-ledger.sqlite\`)"
+    echo
+    echo "Usage: cord log ledger [OPTIONS] [CALL_ID]"
+    exit 0
+  fi
+  call_id=$3
+  json=0
+  [ "${4:-}" = "--json" ] && json=1
+  [ "$json" -eq 1 ] || { echo "Usage: cord log ledger [OPTIONS] [CALL_ID]"; exit 1; }
+  printf 'queried\n' >"$HOME_DIR/.plg-action-ledger-queried"
+  if [ -f "$HOME_DIR/.plg-action-ledger-reply" ]; then
+    cat "$HOME_DIR/.plg-action-ledger-reply"
+    if [ -f "$HOME_DIR/.plg-action-ledger-exit" ]; then
+      exit "$(cat "$HOME_DIR/.plg-action-ledger-exit")"
+    fi
+    exit 0
+  fi
+  if [ ! -f "$STATE" ]; then
+    echo '{"error":"unknown CallId"}'
+    exit 1
+  fi
+  stored=$(cat "$STATE")
+  stored_id=$(printf '%s' "$stored" | sed -n 's/.*"call_id":"\([^"]*\)".*/\1/p')
+  outcome=$(printf '%s' "$stored" | sed -n 's/.*"outcome":"\([^"]*\)".*/\1/p')
+  if [ "$stored_id" != "$call_id" ]; then
+    echo '{"error":"unknown CallId"}'
+    exit 1
+  fi
+  printf '{"call_id":"%s","execution_phase":"planned","outcomes":{"eff-%s":"%s"},"session_id":"sess-%s"}\n' \
+    "$call_id" "$call_id" "$outcome" "$call_id"
+  exit 0
+fi
+
+if [ "${1:-}" = "log" ]; then
+  echo "Commands:"
+  echo "  ledger      Durable production CallLedger by CallId"
+  echo "Usage: cord log <COMMAND>"
+  exit 0
+fi
+
+if [ "${1:-}" = "recover" ]; then
+  if [ -n "${2:-}" ] && [ "${2:-}" != "--help" ]; then
+    printf '%s\n' "$2" >"$HOME_DIR/.plg-action-recover-call"
+    printf 'recovered\n' >"$HOME_DIR/.plg-action-recover-ran"
+    printf '{"command":"recover","call_id":"%s","result":"ok"}\n' "$2"
+    exit 0
+  fi
+  echo "Continue an interrupted CallId"
+  echo
+  echo "Usage: cord recover [OPTIONS] <CALL_ID>"
+  exit 0
+fi
+
+if [ "${1:-}" = "__local-reference-node-identity-onboard" ] && [ ! -f "$HOME_DIR/.plg-action-omit-node-command" ]; then
+  count=0
+  if [ -f "$HOME_DIR/.plg-action-node-identity-count" ]; then
+    count=$(cat "$HOME_DIR/.plg-action-node-identity-count")
+  fi
+  count=$((count + 1))
+  printf '%s\n' "$count" >"$HOME_DIR/.plg-action-node-identity-count"
+  printf 'queried\n' >"$HOME_DIR/.plg-action-node-identity-queried"
+  if [ -f "$HOME_DIR/.plg-action-node-reply" ]; then
+    cat "$HOME_DIR/.plg-action-node-reply"
+    exit 1
+  fi
+  printf 'ready\n' >"$HOME_DIR/.plg-action-node-ready"
+  printf '%s\n' '{"command":"__local-reference-node-identity-onboard","result":"ready","disposition":"created","node_peer_id":"12D3KooWfixtureNode","mutation_count":1,"human_action_required":false,"next":"cord __local-reference-adapter-onboard","reason":"Cord Node identity was created in this home"}'
+  exit 0
+fi
+
+if [ "${1:-}" = "__local-reference-owner-identity-onboard" ]; then
+  count=0
+  if [ -f "$HOME_DIR/.plg-action-owner-identity-count" ]; then
+    count=$(cat "$HOME_DIR/.plg-action-owner-identity-count")
+  fi
+  count=$((count + 1))
+  printf '%s\n' "$count" >"$HOME_DIR/.plg-action-owner-identity-count"
+  printf 'queried\n' >"$HOME_DIR/.plg-action-owner-identity-queried"
+  consent=0
+  if [ "${2:-}" = "--consent" ] && [ "${3:-}" = "create" ]; then
+    consent=1
+  fi
+  printf '%s\n' "$consent" >"$HOME_DIR/.plg-action-owner-consent"
+  if [ -f "$HOME_DIR/.plg-action-owner-reply" ]; then
+    cat "$HOME_DIR/.plg-action-owner-reply"
+    exit 1
+  fi
+  if [ "$consent" -ne 1 ]; then
+    printf '%s\n' '{"command":"__local-reference-owner-identity-onboard","result":"failed","disposition":"failed","owner_id":null,"mutation_count":0,"human_action_required":true,"next":"human_action_required: create a Cord Owner identity in this home","reason":"Owner identity is missing"}'
+    exit 1
+  fi
+  printf 'ready\n' >"$HOME_DIR/.plg-action-owner-ready"
+  printf '%s\n' '{"command":"__local-reference-owner-identity-onboard","result":"ready","disposition":"created","owner_id":"cord1fixtureOwner","mutation_count":1,"human_action_required":false,"next":"cord __local-reference-adapter-onboard","reason":"Cord Owner identity was created in this home"}'
+  exit 0
+fi
+
+if [ "${1:-}" = "__local-reference-adapter-onboard" ]; then
+  if [ -f "$HOME_DIR/.plg-action-keep-missing-node" ] || { [ -f "$HOME_DIR/.plg-action-missing-node" ] && [ ! -f "$HOME_DIR/.plg-action-node-ready" ]; }; then
+    printf '%s\n' '{"command":"__local-reference-adapter-onboard","result":"failed","disposition":"failed","binding_id":null,"node_peer_id":null,"adapter_key_fingerprint":null,"workspace_root":null,"mutation_count":0,"human_action_required":true,"next":"human_action_required: create a Cord Node identity in this home","reason":"Node identity is missing"}'
+    exit 1
+  fi
+  if [ -f "$HOME_DIR/.plg-action-missing-owner" ] && [ ! -f "$HOME_DIR/.plg-action-owner-ready" ]; then
+    printf '%s\n' '{"command":"__local-reference-adapter-onboard","result":"failed","disposition":"failed","binding_id":null,"node_peer_id":null,"adapter_key_fingerprint":null,"workspace_root":null,"mutation_count":0,"human_action_required":true,"next":"human_action_required: create a Cord Owner identity in this home","reason":"Owner identity is missing"}'
+    exit 1
+  fi
+  printf '%s\n' '{"command":"__local-reference-adapter-onboard","result":"ready","disposition":"created","binding_id":"binding-fixture","workspace_root":null,"mutation_count":1,"human_action_required":false,"next":"cord __local-reference-workspace-onboard","reason":"adapter ready"}'
+  exit 0
+fi
+
+if [ "${1:-}" = "__local-reference-workspace-onboard" ]; then
+  root=$HOME_DIR/reference-workspace
+  mkdir -p "$root"
+  printf '{"command":"__local-reference-workspace-onboard","result":"ready","disposition":"created","binding_id":"binding-fixture","workspace_root":"%s","mutation_count":1,"human_action_required":false,"next":"","reason":"workspace ready"}\n' "$root"
+  exit 0
+fi
+
+if [ "${1:-}" = "__reference-protected-action" ]; then
+  if [ -f "$HOME_DIR/.plg-action-protected-reply" ]; then
+    cat "$HOME_DIR/.plg-action-protected-reply"
+    exit 1
+  fi
+  decision=allow
+  if [ "${2:-}" = "--owner-decision" ]; then
+    decision=${3:-allow}
+  fi
+  call_id=call-fixture-1
+  mkdir -p "$(dirname "$DEMO")"
+  case "$decision" in
+    deny)
+      printf '%s\n' "{\"call_id\":\"$call_id\",\"command\":\"__reference-protected-action\",\"human_action_required\":false,\"native_effect_count\":0,\"outcome\":\"not_executed\",\"reason\":\"owner_declined: Owner declined the reference Action\",\"receipt\":\"not_run\",\"result\":\"denied\",\"target\":\"cord-protected-demo.txt\"}"
+      printf '{"call_id":"%s","outcome":"not_executed"}\n' "$call_id" >"$STATE"
+      exit 0
+      ;;
+    allow)
+      printf '%s' "cord-reference-action-v1" >"$DEMO"
+      printf '%s\n' "{\"call_id\":\"$call_id\",\"command\":\"__reference-protected-action\",\"human_action_required\":false,\"native_effect_count\":1,\"outcome\":\"completed\",\"reason\":\"\",\"receipt\":\"durable\",\"result\":\"completed\",\"target\":\"$DEMO\"}"
+      printf '{"call_id":"%s","outcome":"completed"}\n' "$call_id" >"$STATE"
+      exit 0
+      ;;
+    *)
+      echo 'not-json'
+      exit 1
+      ;;
+  esac
+fi
+
+echo "Usage: cord [OPTIONS] [COMMAND]"
+exit 0

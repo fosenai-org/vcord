@@ -1,0 +1,4 @@
+#!/bin/sh
+# Deliberately fail an otherwise unguarded installer filesystem operation.
+printf '%s\n' 'fixture cp failure' >&2
+exit 71

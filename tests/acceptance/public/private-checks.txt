@@ -1,0 +1,18 @@
+# Contract, paragraph fingerprint, test, check (- if unnamed), count, reason. Tab-separated.
+experience-task-v1.md	03ab5c61b0da43f2	tests/acceptance/task-experience.py	-	1	Needs the maintainers' benchmark or managed-execution environment; not part of the public package.
+experience-task-v1.md	901a9e4404334206	tests/acceptance/task-experience.py	-	1	Needs the maintainers' benchmark or managed-execution environment; not part of the public package.
+experience-task-v1.md	d6a2faf6923e119c	tests/acceptance/task-experience.py	-	1	Needs the maintainers' benchmark or managed-execution environment; not part of the public package.
+experience-task-v1.md	e283d3886fb35fe1	tests/acceptance/task-experience.py	-	1	Needs the maintainers' benchmark or managed-execution environment; not part of the public package.
+experience-v1.md	9d5101a473b2df04	tests/acceptance/environment-experience.py	-	1	Needs the maintainers' benchmark or managed-execution environment; not part of the public package.
+mcp-call-v1.md	c6fdf97037a4f1fd	tests/acceptance/runner-cancellation.py	durable_cancel_facts	1	Needs the maintainers' benchmark or managed-execution environment; not part of the public package.
+mcp-server-v0.md	a9971386e340e84b	tests/acceptance/first-screen-worktree.sh	older_renderer_row_counted_not_compared	1	Runs against the maintainers' private evaluation baseline; not part of the public package.
+mcp-server-v0.md	a9971386e340e84b	tests/acceptance/first-screen-worktree.sh	same_renderer_replay_is_exact	1	Runs against the maintainers' private evaluation baseline; not part of the public package.
+mcp-server-v0.md	531f70254fe78058	tests/acceptance/e16-from-ledger.sh	mcp_replay_and_lifecycle	1	Runs against the maintainers' private evaluation baseline; not part of the public package.
+mcp-server-v0.md	4d852b86c595090a	tests/acceptance/e16-from-ledger.sh	prior_renderer_input_reproduces_its_body	1	Runs against the maintainers' private evaluation baseline; not part of the public package.
+mcp-server-v0.md	36cee87c2db38211	tests/acceptance/managed_execution.py	-	1	Needs the maintainers' benchmark or managed-execution environment; not part of the public package.
+project-context-v1.md	2edcc18762537543	tests/acceptance/project-consumers.sh	-	1	Runs against the maintainers' private evaluation baseline; not part of the public package.
+project-context-v1.md	9020370eedff2115	tests/acceptance/project-consumers.sh	-	1	Runs against the maintainers' private evaluation baseline; not part of the public package.
+project-context-v1.md	a3deb2ae06182e66	tests/acceptance/project-consumers.sh	-	1	Runs against the maintainers' private evaluation baseline; not part of the public package.
+project-context-v1.md	b05a3e0461d9e97f	tests/acceptance/project-consumers.sh	-	1	Runs against the maintainers' private evaluation baseline; not part of the public package.
+task-report-v0.md	42c8244186de172c	tests/acceptance/runner-task-identity.py	unknown_task_wall_not_filled_zero	1	Needs the maintainers' benchmark or managed-execution environment; not part of the public package.
+task-report-v0.md	e55ac91bb6b3ea5a	tests/acceptance/task-experience.py	author_consumer_exact_facts	1	Needs the maintainers' benchmark or managed-execution environment; not part of the public package.

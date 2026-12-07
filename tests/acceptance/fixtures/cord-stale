@@ -1,0 +1,32 @@
+#!/bin/sh
+# Fixture for the public-npm-shaped CLI: same version string, no ledger/recover.
+
+if [ "$1" = "--version" ] || [ "$1" = "-V" ]; then
+  echo "cord 0.1.0-alpha.89"
+  exit 0
+fi
+
+if [ "$1" = "log" ] && [ "${2:-}" = "ledger" ]; then
+  echo "error: unrecognized subcommand 'ledger'"
+  echo
+  echo "Usage: cord log <COMMAND>"
+  exit 0
+fi
+
+if [ "$1" = "log" ]; then
+  echo "Commands:"
+  echo "  calls       Recent cap call audit"
+  echo "  sessions    Active session list"
+  echo "Usage: cord log <COMMAND>"
+  exit 0
+fi
+
+if [ "$1" = "recover" ]; then
+  echo "error: unrecognized subcommand 'recover'"
+  echo
+  echo "Usage: cord [OPTIONS] [COMMAND]"
+  exit 2
+fi
+
+echo "Usage: cord [OPTIONS] [COMMAND]"
+exit 0

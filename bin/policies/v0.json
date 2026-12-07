@@ -1,0 +1,18 @@
+{
+  "kind": "cord-plg-policy",
+  "id": "v0",
+  "selection": "whole_items",
+  "budget_bytes": 8192,
+  "order": ["continuation", "decision", "unresolved", "objective", "constraints", "next", "evidence", "history", "stage", "summary", "retained", "facts"],
+  "never_dropped": ["continuation", "unresolved"],
+  "durable_fields": ["objective", "constraints", "unresolved"],
+  "tiers": {
+    "unchanged": "fresh",
+    "elsewhere_changed": "needs_review",
+    "touched_changed": "stale",
+    "no_touched_list": "stale"
+  },
+  "next_when_code_changed": "needs_review",
+  "closure_without_evidence": "needs_review",
+  "evidence_sha_mismatch": "invalid"
+}

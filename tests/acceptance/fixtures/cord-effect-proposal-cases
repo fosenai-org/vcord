@@ -1,0 +1,57 @@
+#!/bin/sh
+set -eu
+
+HOME_DIR=${CORD_HOME:-$HOME}
+mkdir -p "$HOME_DIR"
+
+if [ "${1:-}" = "--version" ] || [ "${1:-}" = "-V" ]; then
+  echo "cord 0.1.0-alpha.89"
+  exit 0
+fi
+if [ "${1:-}" = "log" ] && [ "${2:-}" = "ledger" ]; then
+  echo 'Durable production CallLedger by CallId (`call-ledger.sqlite`)'
+  echo 'Usage: cord log ledger [OPTIONS] [CALL_ID]'
+  exit 0
+fi
+if [ "${1:-}" = "log" ]; then
+  echo 'Commands:'
+  echo '  ledger      Durable production CallLedger by CallId'
+  exit 0
+fi
+if [ "${1:-}" = "recover" ]; then
+  echo 'Continue an interrupted CallId'
+  echo 'Usage: cord recover [OPTIONS] <CALL_ID>'
+  exit 0
+fi
+
+[ "$#" -eq 11 ] || exit 2
+[ "$1" = "__reference-protected-action" ] || exit 2
+[ "$2" = "--owner-decision" ] || exit 2
+[ "$4" = "--proposal-path" ] && [ "$5" = "src/example.txt" ] || exit 2
+[ "$6" = "--proposal-content" ] && [ -f "$7" ] && [ ! -L "$7" ] || exit 2
+[ "$8" = "--proposal-old-sha256" ] && [ -n "$9" ] || exit 2
+[ "${10}" = "--proposal-content-sha256" ] && [ -n "${11}" ] || exit 2
+printf '%s\n' "$*" >"$HOME_DIR/.plg-effect-proposal-argv"
+
+case "${CORD_PLG_P3_PROPOSAL_CASE:-deny}" in
+  deny)
+    [ "$3" = deny ] || exit 2
+    printf '%s\n' '{"call_id":"call-p3-deny","command":"__reference-protected-action","human_action_required":false,"native_effect_count":0,"next":"cord log ledger call-p3-deny --json","outcome":"not_executed","reason":"owner_declined","receipt":"not_run","result":"denied","target":"src/example.txt"}'
+    ;;
+  allow)
+    [ "$3" = allow ] || exit 2
+    printf '%s\n' '{"call_id":"call-p3-allow","command":"__reference-protected-action","human_action_required":false,"native_effect_count":1,"next":"","outcome":"completed","reason":"completed","receipt":"durable","result":"completed","target":"src/example.txt"}'
+    ;;
+  unknown)
+    printf '%s\n' '{"call_id":"call-p3-unknown","command":"__reference-protected-action","human_action_required":true,"native_effect_count":null,"next":"cord log ledger call-p3-unknown --json","outcome":"","reason":"effect state is unknown","receipt":"unknown","result":"unknown","target":"src/example.txt"}'
+    exit 1
+    ;;
+  failed-empty)
+    printf '%s\n' '{"call_id":"","command":"__reference-protected-action","human_action_required":true,"native_effect_count":0,"next":"inspect the failure, then resubmit the same local proposal; do not run the legacy demo","outcome":"not_run","reason":"production ledger unavailable","receipt":"not_run","result":"failed","target":"src/example.txt"}'
+    exit 1
+    ;;
+  malformed)
+    printf '%s\n' '{not-json'
+    ;;
+  *) exit 2 ;;
+esac

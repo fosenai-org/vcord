@@ -1,0 +1,11 @@
+{
+  "kind": "cord-workflow-spec",
+  "id": "coding/v0",
+  "phases": [
+    {"name": "frame",   "exit": {"known": ["objective", "constraints"]}},
+    {"name": "plan",    "exit": {"known_nonempty": ["unresolved"], "evidence_min": 1}},
+    {"name": "execute", "exit": {"touched_min": 1}},
+    {"name": "verify",  "exit": {"closed_with_evidence": {"since": "plan"}, "evidence_min": 1}},
+    {"name": "finish",  "terminal": true, "enter": {"unresolved_empty_or_carry_over": true}}
+  ]
+}
