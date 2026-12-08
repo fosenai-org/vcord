@@ -10,6 +10,11 @@ case "${0##*/}" in
   *) PROG_NAME=cord-plg ;;
 esac
 
+HUMAN_COMMAND=$PROG_NAME
+if [ "${CORD_PLG_PACK_INSTALL:-0}" = 1 ]; then HUMAN_COMMAND=vcord; fi
+unset CORD_PLG_PACK_INSTALL
+case "$HUMAN_COMMAND" in vcord) HUMAN_PRODUCT=vcord ;; *) HUMAN_PRODUCT=Cord ;; esac
+
 # Where an install is when no directory is named: one that already stands at
 # ~/.cord-plg stays there; a machine without it uses ~/.vcord.
 default_prefix() {
@@ -88,7 +93,7 @@ Options:
   --verbose         Print installation engineering fields
   --json            Print one machine-readable result object
   --version         Show native version and the CLI's byte identity
-  --lang zh|en      UI language
+  --lang zh|en      With install, remember this language; otherwise use it once (default: terminal locale, then English)
   --user            Accepted for compatibility; human output is already default
 EOF
 }
@@ -96,15 +101,88 @@ EOF
 # Help names the command it was asked through.  Paths, variables and the
 # installed file names keep their spelling.
 as_asked() {
-  if [ "$PROG_NAME" = cord-plg ]; then
+  if [ "$HUMAN_COMMAND" = cord-plg ]; then
     cat
   else
-    sed -E "s/(^|[^.\\/A-Za-z_~-])cord-plg([^-A-Za-z_]|\$)/\\1$PROG_NAME\\2/g"
+    sed -E "s/(^|[^.\\/A-Za-z_~-])cord-plg([^-A-Za-z_]|\$)/\\1$HUMAN_COMMAND\\2/g"
   fi
 }
 
 usage() {
-  usage_text | as_asked
+  if [ "$HUMAN_COMMAND" = vcord ] && [ "$LANG_CODE" = zh ]; then
+    cat <<'EOF'
+Usage: vcord <command> [options]
+
+为编码助手保存工作记忆。安装后，兼容的助手会在会话开始时读取。
+你也可以手动使用以下命令。
+
+安装与管理：
+  install    通过安装包安装并登记宿主（运行 ./install）
+  doctor     检查已有安装
+  uninstall  删除安装目录及其中全部数据（包括任务状态），并清理本安装写入的宿主登记
+  status     查看安装状态
+
+工作记忆：
+  start --agent      读取助手开工时收到的首屏（只读）
+  start --hook       读取开窗钩子投影；在 Git 工作区之外保持静默
+                     --policy <file> 指定渲染策略（默认 bin/policies/v0.json）
+  memory save        保存当前进展（从标准输入读取文本或 JSON）
+                     --auto [--session <id>] 从会话记录提取阶段和证据，其余字段沿用
+                     钩子调用此模式时会记录工具操作与验证结果
+                     --merge 按增量更新，只需提供有改动的字段
+                     可用 stage_note、unresolved_add、unresolved_done、constraints_add、next 等
+                     --phase <name> 请求进入指定阶段；--carry-over 携带未完成事项
+  workflow show      查看当前阶段、阻塞条件和可进入的阶段
+  hook post-tool|stop|pre-compact|session-start|user-prompt|message-display|pre-tool
+                     已安装的宿主钩子入口。宿主事件写入会话记录
+                     钩子可自动保存工具观察，并可在停止前提醒保存
+  start --fresh      在此处开始独立工作，保留先前的续做点
+  start --new-task   创建显式任务并返回 work_id
+  --work-id ID       为开始、保存、关闭、报告或历史选择任务
+  CORD_PLG_WORK_ID   将此进程及其钩子和 MCP 调用绑定到指定任务
+                     显式 ID 必须匹配，绑定期间不能新建任务
+  memory ls          列出有续做记录的工作区
+  memory show [<sha>]  查看保存点的字段及条目位置
+  memory register-task --workspace A --work-id T --expected-capsule H --dry-run|--apply-plan SHA
+                     将已有任务显式登记到其已核实的 Git 仓库
+  memory migrate-identity [--from OLD] [--apply --plan SHA]
+                     预览工作区身份迁移，再应用核对过的计划
+  memory audit-generation  用原始保存点重新核对任务根
+  memory audit-structure   审计当前关系；--work-id 选择任务
+  memory audit-ledger      审计账本原始字节与折叠结果
+  memory audit --session <id>  完整审计指定会话的原始记录
+  memory revoke --constraint N | --unresolved N | --objective <text> | --next <text>
+                     把变更写入新保存点，保留旧记录
+  memory rollback <sha>  将旧保存点的内容写成当前的新保存点
+  memory export [<file>]  导出匿名化的账本与工作区清单
+  memory export --experience [--with-text] [<file>]  导出已核实的轨迹和成本
+  memory stats [<days>]   查看会话、首屏、验证与收尾统计
+  memory gc --dry-run     只读盘点引用
+  memory report           查看工作的结果、过程与成本
+  memory project          管理项目提议与确认（从标准输入读取 JSON）
+  memory details --field F --capsule SHA [--from N] [--offset N] [--max-bytes N]  补读首屏省略的条目
+  memory history [--kind prompt [--unlinked]|verification|save|refusal] [--grep TEXT] [--last N] [--max-bytes N] [--cursor TOKEN] | --relation ID
+                          按原文查看任务先前的指令、验证、保存或拒绝记录
+  memory transfer      本地 Git 传输：导出、导入或采纳
+  memory fork|join --work-id <parent>  从标准输入读取显式任务操作
+  memory close [--carry-over]  结束任务；有未完成事项时须使用 --carry-over
+  memory prune [--keep N] [--dry-run]  将旧保存点移入 archive/，保留原件
+  mcp                通过标准输入输出提供 MCP 工具
+  start              读取核实的工作记忆（--json 输出机器回执）
+  help               显示帮助
+
+选项：
+  --prefix <dir>    安装目录（依次取 CORD_PLG_PREFIX、已有 ~/.cord-plg 或 ~/.vcord）
+  --skill none      兼容选项；共享技能已退役
+  --verbose         输出安装诊断字段
+  --json            输出一份机器可读回执
+  --version         显示原生版本和命令脚本摘要
+  --lang zh|en      安装时保存偏好，其他命令只影响本次；默认跟随终端语系，无法判断时用英文
+  --user            兼容选项；默认已使用人读输出
+EOF
+  else
+    usage_text | as_asked
+  fi
 }
 
 usage_checkpoint_create() {
@@ -304,11 +382,11 @@ humanize_and_print_fail() {
     return 0
   fi
   if [ "$LANG_CODE" = zh ]; then
-    title="✗ Cord 尚未就绪"
+    title="✗ $HUMAN_PRODUCT 尚未就绪"
     next_prefix="下一步："
     reason_prefix="原因："
   else
-    title="✗ Cord is not ready"
+    title="✗ $HUMAN_PRODUCT is not ready"
     next_prefix="Next: "
     reason_prefix="Reason: "
   fi
@@ -334,7 +412,7 @@ humanize_and_print_fail() {
     *"unexpected argument"*|*"repeated argument"*|*"requires a path"*|*"--lang requires"*|*"--lang must be"*|*"unknown command"*|*"is only valid with"*|*"is unsupported for this command"*)
       if [ "$LANG_CODE" = zh ]; then title="✗ 参数错误"; else title="✗ Invalid arguments"; fi
       reason=$eng
-      next="$PROG_NAME help"
+      next="$HUMAN_COMMAND help"
       ;;
     "sqlite_session_store_not_built:"*)
       if [ "$LANG_CODE" = zh ]; then
@@ -346,12 +424,13 @@ humanize_and_print_fail() {
       fi
       ;;
     *"retired from standalone Cord PLG"*)
+      edition="Cord PLG"; [ "$HUMAN_COMMAND" != vcord ] || edition=vcord
       if [ "$LANG_CODE" = zh ]; then
-        reason="该旧 Core/受保护操作入口已从独立版 Cord PLG 移除"
-        next="$PROG_NAME help"
+        reason="该旧 Core/受保护操作入口已从独立版 ${edition} 移除"
+        next="$HUMAN_COMMAND help"
       else
-        reason="That legacy Core/protected-operation entry point was removed from standalone Cord PLG"
-        next="$PROG_NAME help"
+        reason="That legacy Core/protected-operation entry point was removed from standalone ${edition}"
+        next="$HUMAN_COMMAND help"
       fi
       ;;
     *"legacy Core or protected handoff state is present"*)
@@ -669,20 +748,21 @@ ui_lang_from_file() {
     "$1"
 }
 
-resolve_lang_early() {
-  case "$EARLY_LANG_ARG" in
-    zh|en) LANG_CODE=$EARLY_LANG_ARG; return ;;
+resolve_language() {
+  PREFERRED_LANG=$1
+  case "$PREFERRED_LANG" in zh|en) LANG_CODE=$PREFERRED_LANG; return ;; esac
+  for settings in "$PREFIX/$UI_REL" "${CORD_PLG_PACK_ROOT:-$REPO_ROOT}/$UI_REL"; do
+    PREFERRED_LANG=$(ui_lang_from_file "$settings" 2>/dev/null || true)
+    case "$PREFERRED_LANG" in zh|en) LANG_CODE=$PREFERRED_LANG; return ;; esac
+  done
+  PREFERRED_LANG=
+  case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+    [zZ][hH]|[zZ][hH][_.@-]*) LANG_CODE=zh ;;
+    *) LANG_CODE=en ;;
   esac
-  got=$(ui_lang_from_file "$PREFIX/$UI_REL" 2>/dev/null || true)
-  case "$got" in zh|en) LANG_CODE=$got; return ;; esac
-  pack=${CORD_PLG_PACK_ROOT:-$REPO_ROOT}
-  got=$(ui_lang_from_file "$pack/$UI_REL" 2>/dev/null || true)
-  case "$got" in zh|en) LANG_CODE=$got; return ;; esac
-  loc="${LC_ALL:-}${LC_MESSAGES:-}${LANG:-}"
-  case "$loc" in *zh*|*ZH*) LANG_CODE=zh ;; *) LANG_CODE=en ;; esac
 }
 
-resolve_lang_early
+resolve_language "$EARLY_LANG_ARG"
 LANG_RESOLVED_PREFIX=$PREFIX
 LANG_RESOLVED_ARG=$EARLY_LANG_ARG
 
@@ -1127,8 +1207,15 @@ fi
 # The early scan already consumed all --lang/--prefix arguments. Reuse its
 # request-local result if the full parse selected the same inputs.
 if [ "$PREFIX" != "$LANG_RESOLVED_PREFIX" ] || [ "$LANG_ARG" != "$LANG_RESOLVED_ARG" ]; then
-  resolve_lang_early
+  resolve_language "$EARLY_LANG_ARG"
 fi
+
+# UI language has been resolved. Some macOS locale names cannot initialize
+# system Python, including the isolated (-I) installer helpers.
+case "$CMD" in
+  install|doctor|status|uninstall) export LC_ALL=C PYTHONUTF8=1 ;;
+  start) if [ "$AGENT_SEEN" = 0 ] && [ "$JSON_MODE" = 0 ]; then export PYTHONUTF8=1; fi ;;
+esac
 
 if [ "$PREFIX_DEFAULTED" -eq 1 ] \
   && { [ -e "$HOME/.cord-plg" ] || [ -L "$HOME/.cord-plg" ]; } \
@@ -1239,33 +1326,11 @@ print_kv() {
   printf '%s: %s\n' "$1" "$2"
 }
 
-resolve_lang() {
-  if [ -n "$LANG_ARG" ]; then
-    case "$LANG_ARG" in
-      zh|en) LANG_CODE=$LANG_ARG; return ;;
-      *) die failed "--lang must be zh or en" ;;
-    esac
-  fi
-  if [ -f "$PREFIX/$UI_REL" ]; then
-    got=$(ui_lang_from_file "$PREFIX/$UI_REL" 2>/dev/null || true)
-    case "$got" in zh|en) LANG_CODE=$got; return ;; esac
-  fi
-  pack=${CORD_PLG_PACK_ROOT:-$REPO_ROOT}
-  if [ -f "$pack/$UI_REL" ]; then
-    got=$(ui_lang_from_file "$pack/$UI_REL" 2>/dev/null || true)
-    case "$got" in zh|en) LANG_CODE=$got; return ;; esac
-  fi
-  loc="${LC_ALL:-}${LC_MESSAGES:-}${LANG:-}"
-  case "$loc" in
-    *zh*|*ZH*) LANG_CODE=zh; return ;;
-  esac
-  LANG_CODE=en
-}
-
 write_ui() {
+  [ -n "$PREFERRED_LANG" ] || return 0
   python3 -S -c 'import json,sys
 json.dump({"lang": sys.argv[1]}, open(sys.argv[2], "w"))
-' "$LANG_CODE" "$1/$UI_REL"
+' "$PREFERRED_LANG" "$1/$UI_REL"
 }
 
 human_cli_path() {
@@ -1287,16 +1352,16 @@ human_start_command() {
 
 print_install_ok() {
   [ "$JSON_MODE" -eq 0 ] || return 0
-  next=$(human_start_command) || die failed "required shell command helper is missing from this pack"
+  next="$HUMAN_COMMAND start"
   if [ "$LANG_CODE" = zh ]; then
     printf '%s\n%s\n\n%s\n%s%s\n' \
-      "✓ Cord 安装完成" \
+      "✓ $HUMAN_PRODUCT 安装完成" \
       "✓ 安全检查通过" \
       "没有启动网络、后台服务或真实任务。" \
       "下一步：" "$next"
   else
     printf '%s\n%s\n\n%s\n%s%s\n' \
-      "✓ Cord is installed" \
+      "✓ $HUMAN_PRODUCT is installed" \
       "✓ Safety checks passed" \
       "No network, background service, or real task was started." \
       "Next: " "$next"
@@ -1305,27 +1370,29 @@ print_install_ok() {
 
 print_doctor_ok() {
   [ "$JSON_MODE" -eq 0 ] || return 0
-  next=$(human_start_command) || die failed "required shell command helper is missing from this pack"
+  next="$HUMAN_COMMAND start"
   if [ "$LANG_CODE" = zh ]; then
-    printf '%s\n%s%s\n' "✓ Cord 仍处于就绪状态" "下一步：" "$next"
+    printf '%s\n%s%s\n' "✓ $HUMAN_PRODUCT 仍处于就绪状态" "下一步：" "$next"
   else
-    printf '%s\n%s%s\n' "✓ Cord is still ready" "Next: " "$next"
+    printf '%s\n%s%s\n' "✓ $HUMAN_PRODUCT is still ready" "Next: " "$next"
   fi
 }
 
 print_status_ok() {
   [ "$JSON_MODE" -eq 0 ] || return 0
-  next=$(human_start_command) || die failed "required shell command helper is missing from this pack"
+  next="$HUMAN_COMMAND start"
   if [ "$LANG_CODE" = zh ]; then
-    printf '%s\n%s%s\n' "✓ Cord 已安装" "下一步：" "$next"
+    printf '%s\n%s%s\n' "✓ $HUMAN_PRODUCT 已安装" "下一步：" "$next"
   else
-    printf '%s\n%s%s\n' "✓ Cord is installed" "Next: " "$next"
+    printf '%s\n%s%s\n' "✓ $HUMAN_PRODUCT is installed" "Next: " "$next"
   fi
 }
 
 print_uninstall_ok() {
   [ "$JSON_MODE" -eq 0 ] || return 0
-  if [ "$LANG_CODE" = zh ]; then
+  if [ "$HUMAN_COMMAND" = vcord ]; then
+    if [ "$LANG_CODE" = zh ]; then printf '%s\n' "✓ 已移除 vcord"; else printf '%s\n' "✓ vcord was removed"; fi
+  elif [ "$LANG_CODE" = zh ]; then
     printf '%s\n' "✓ 已移除此安装"
   else
     printf '%s\n' "✓ This install was removed"
@@ -2090,7 +2157,7 @@ cmd_install() {
       fi
       if [ -z "$EARLY_LANG_ARG" ] && [ -f "$PREFIX/$UI_REL" ]; then
         old_lang=$(json_get "$PREFIX/$UI_REL" lang 2>/dev/null || true)
-        case "$old_lang" in zh|en) LANG_CODE=$old_lang ;; esac
+        case "$old_lang" in zh|en) LANG_CODE=$old_lang; PREFERRED_LANG=$old_lang ;; esac
       fi
       print_kv upgrade "from existing installer-owned prefix"
     fi
@@ -2300,14 +2367,26 @@ PY
       if [ -n "$lp_name" ]; then print_kv "loading_point_$lp_name" "$lp_status ($lp_detail)"; fi
       case "$lp_name:$lp_detail" in
         *-mcp:mcp_server_name_taken)
-          printf '%s\n' "$PROG_NAME: ${lp_name%-mcp}: this host already has a vcord entry; it was kept, and this install is not set up in that host. To have this install use the name, check that entry first, then retry with the same install command and options." >&2 ;;
+          if [ "$LANG_CODE" = zh ] && [ "$VERBOSE" -eq 0 ] && [ "$JSON_MODE" -eq 0 ]; then
+            printf '%s\n' "$HUMAN_COMMAND: ${lp_name%-mcp}: vcord 名称已占用，原登记已保留。请检查该条目，再用相同的安装命令和参数重试。" >&2
+          else
+            printf '%s\n' "$HUMAN_COMMAND: ${lp_name%-mcp}: this host already has a vcord entry; it was kept, and this install is not set up in that host. To have this install use the name, check that entry first, then retry with the same install command and options." >&2
+          fi ;;
         *-mcp:mcp_entry_changed)
-          printf '%s\n' "$PROG_NAME: ${lp_name%-mcp}: this install's registration was edited; it was kept as it is and not moved to vcord. Remove or restore that entry, then retry with the same install command and options." >&2 ;;
+          if [ "$LANG_CODE" = zh ] && [ "$VERBOSE" -eq 0 ] && [ "$JSON_MODE" -eq 0 ]; then
+            printf '%s\n' "$HUMAN_COMMAND: ${lp_name%-mcp}: 本安装的登记已被修改，原样保留。请移除或还原该条目，再用相同的安装命令和参数重试。" >&2
+          else
+            printf '%s\n' "$HUMAN_COMMAND: ${lp_name%-mcp}: this install's registration was edited; it was kept as it is and not moved to vcord. Remove or restore that entry, then retry with the same install command and options." >&2
+          fi ;;
       esac
     done
     if [ "$lp_rc" -ne 0 ]; then
       print_kv loading_points "failed (registration_did_not_finish)"
-      printf '%s\n' "$PROG_NAME: registering with the hosts did not finish; a host may not be set up. Retry with the same install command and options." >&2
+      if [ "$LANG_CODE" = zh ] && [ "$VERBOSE" -eq 0 ] && [ "$JSON_MODE" -eq 0 ]; then
+        printf '%s\n' "$HUMAN_COMMAND: 宿主登记未完成，请用相同的安装命令和参数重试。" >&2
+      else
+        printf '%s\n' "$HUMAN_COMMAND: registering with the hosts did not finish; a host may not be set up. Retry with the same install command and options." >&2
+      fi
     fi
     if [ "$JSON_MODE" -eq 0 ]; then plg_host_capabilities_show "$PREFIX"; fi
   fi
@@ -2408,8 +2487,6 @@ cmd_uninstall() {
     print_uninstall_ok
   fi
 }
-
-resolve_lang
 
 if [ "$FRESH_SEEN" -eq 1 ] && [ "$CMD" != start ]; then
   die failed "--fresh is only valid with start"

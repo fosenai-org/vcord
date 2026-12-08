@@ -590,12 +590,22 @@ plg_host_capabilities_json() {
   fi
 }
 plg_host_capabilities_show() {
+  display_language=en
+  if [ "${HUMAN_COMMAND:-}" = vcord ] && [ "${VERBOSE:-0}" = 0 ]; then
+    display_language=${LANG_CODE:-en}
+  fi
   plg_host_capabilities_json "$1" | python3 -c '
 import json,sys
 v=json.load(sys.stdin)
 for r in v.get("capabilities",[]):
  print("host_"+r["host"]+"_"+r["capability"]+": configuration="+r["configuration"]+" runtime="+r["runtime"]+" ("+r["reason"]+")")
 for host,hint in dict((r["host"],r.get("activation")) for r in v.get("capabilities",[])).items():
- if hint: print(host+": "+hint)
-'
+ if hint:
+  if sys.argv[1]=="zh":
+   hint={
+    "Confirm hooks are enabled in /hooks and load a new session after installation.": "请在 /hooks 中确认钩子已启用，安装后开启新会话。",
+    "Open /hooks to review and trust these definitions; hooks must be enabled. Reload the host after installation.": "请在钩子设置中核对并信任这些定义（CLI 可用 /hooks），启用钩子后重新加载宿主。",
+   }.get(hint,hint)
+  print(host+": "+hint)
+' "$display_language"
 }

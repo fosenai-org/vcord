@@ -4,7 +4,7 @@ set -eu
 
 OUT=
 NATIVE=
-LANG_DEFAULT=zh
+LANG_DEFAULT=auto
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 
 usage() {
@@ -87,7 +87,7 @@ while [ $# -gt 0 ]; do
       ;;
     --lang)
       [ $# -ge 2 ] || usage
-      LANG_DEFAULT=$2
+      case "$2" in zh|en) LANG_DEFAULT=$2 ;; *) usage ;; esac
       shift 2
       ;;
     -h|--help)
@@ -100,10 +100,6 @@ while [ $# -gt 0 ]; do
 done
 
 [ -n "$OUT" ] || usage
-case "$LANG_DEFAULT" in
-  zh|en) ;;
-  *) echo "FAIL: --lang must be zh or en" >&2; exit 1 ;;
-esac
 
 OUT=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$OUT")
 if [ -e "$OUT" ]; then
@@ -195,7 +191,9 @@ cp "$ROOT/bin/adapters/loading-points/"*.json "$OUT/bin/adapters/loading-points/
 python3 -c 'import json,sys; json.dump({"kind":"cord-plg-product-profile","version":1,"profile":"standalone-v1"},open(sys.argv[1],"w"),sort_keys=True)' "$OUT/product-profile.json"
 cp "$ROOT/docs/standalone-install.md" "$OUT/使用手册.md"
 chmod +x "$OUT/install" "$OUT/bin/cord-plg" "$OUT/bin/cord-plg-native"
-python3 -c 'import json,sys; json.dump({"lang": sys.argv[1]}, open(sys.argv[2],"w"))' "$LANG_DEFAULT" "$OUT/ui.json"
+if [ "$LANG_DEFAULT" != auto ]; then
+  python3 -c 'import json,sys; json.dump({"lang": sys.argv[1]}, open(sys.argv[2],"w"))' "$LANG_DEFAULT" "$OUT/ui.json"
+fi
 
 if [ "$LANG_DEFAULT" = zh ]; then
   cat >"$OUT/README.txt" <<'EOF'
@@ -203,7 +201,7 @@ if [ "$LANG_DEFAULT" = zh ]; then
 
     ./install
 
-这是独立 PLG 安装包，不包含 Cord Core 或旧桌面 UI。
+这是 vcord 的独立安装包。
 不会启动网络或真实任务。
 
 新安装请使用新的空目录；已有安装仅能在安装器持有的目录上升级：
@@ -219,7 +217,7 @@ Run this:
 
     ./install
 
-This standalone PLG pack includes no Cord Core or legacy desktop UI.
+This is the standalone vcord installer.
 It does not start a network or a new task.
 
 Use a new empty directory for a first installation. Upgrade only an installer-owned prefix:
@@ -230,6 +228,14 @@ Upgrades preserve user state and back up the old product. Foreign or unsafe dire
 Read the included 使用手册.md for platform and upgrade limits first.
 EOF
 fi
+
+cat >>"$OUT/README.txt" <<'EOF'
+
+./install --lang en   English
+./install --lang zh   中文
+With no preference, vcord uses LC_ALL, LC_MESSAGES, then LANG (English if unset).
+未指定偏好时跟随终端语系；没有语系变量时使用英文。
+EOF
 
 # Externally supplied natives also pass the byte-level publication check.
 # Remapping alone cannot sanitize arbitrary source literals or linker metadata.

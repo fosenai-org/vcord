@@ -121,12 +121,17 @@ fn failure(
         println!("{output}");
     } else {
         let zh = env::var("CORD_PLG_LANG").as_deref() == Ok("zh");
+        let product = if env::var("CORD_PLG_HUMAN_COMMAND").as_deref() == Ok("vcord") {
+            "vcord"
+        } else {
+            "Cord"
+        };
         let pack_error = reason.contains("digest");
         if zh {
-            println!("✗ Cord 尚未就绪\n原因：{}\n下一步：human_action_required：请向发送者获取新的完整安装包",
+            println!("✗ {product} 尚未就绪\n原因：{}\n下一步：human_action_required：请向发送者获取新的完整安装包",
                 if pack_error { "安装包不完整或校验失败" } else { "安装未能完成安全检查" });
         } else {
-            println!("✗ Cord is not ready\nReason: {}\nNext: human_action_required: ask the sender for a new complete pack",
+            println!("✗ {product} is not ready\nReason: {}\nNext: human_action_required: ask the sender for a new complete pack",
                 if pack_error { "The pack is incomplete or failed verification" } else { "Safety checks did not pass" });
         }
         if verbose {

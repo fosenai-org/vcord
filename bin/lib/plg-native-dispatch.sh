@@ -201,9 +201,10 @@ plg_native_dispatch() {
   # `checkpoint create` is the old spelling of `memory save` (same as the
   # compatibility path says it).
   [ "$CMD" != checkpoint ] || [ "$JSON_MODE" -eq 1 ] \
-    || printf 'note: use cord-plg memory save\n' >&2
+    || printf 'note: use %s memory save\n' "$HUMAN_COMMAND" >&2
   trap - EXIT
   CORD_PLG_LANG=$LANG_CODE
-  export CORD_PLG_LANG
+  CORD_PLG_HUMAN_COMMAND=$HUMAN_COMMAND
+  export CORD_PLG_LANG CORD_PLG_HUMAN_COMMAND
   exec "$SCRIPT_DIR/cord-plg-bootstrap" "$CMD" "$JSON_MODE" "$VERBOSE" "$PREFIX" -- "$@"
 }
