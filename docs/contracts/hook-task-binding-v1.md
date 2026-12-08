@@ -30,6 +30,13 @@ the named task alone, so they cannot authorize the bound or default task.
 <!-- check: tests/acceptance/hook-task-binding.sh :: report_follows_the_bound_task_not_the_named_one -->
 <!-- check: tests/acceptance/hook-task-binding.sh :: task_As_words_authorize_A_only -->
 
+In Codex, a delegated window can receive its opening instruction as tool
+output. In an unbound window, the first successful MCP read of the workspace
+default can establish the binding from the receipt. The hook checks the
+workspace, active default task ID and exact current checkpoint before binding.
+The binding event records `source: start_receipt`. The delegation contributes
+no user instruction. Explicit task selection keeps its existing rules.
+
 A binding is validated on every event against the task's current state: the
 explicit task must still be selected; a default task must still be the same
 generation (its independent root, read from the anchor the binding kept) and

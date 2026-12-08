@@ -3516,6 +3516,16 @@ fn read_events_numbered_within(
 }
 
 pub(crate) fn has_binding_record(prefix: &Path, sid: &str) -> Result<bool, String> {
+    has_binding_history(prefix, sid, false)
+}
+
+/// A receipt can stand in for a missing first instruction only until the
+/// session has actually recorded a user prompt.
+pub(crate) fn has_binding_or_prompt(prefix: &Path, sid: &str) -> Result<bool, String> {
+    has_binding_history(prefix, sid, true)
+}
+
+fn has_binding_history(prefix: &Path, sid: &str, include_prompt: bool) -> Result<bool, String> {
     let Some(directory) = existing_session_dir(prefix, sid)? else {
         return Ok(false);
     };
@@ -3526,7 +3536,9 @@ pub(crate) fn has_binding_record(prefix: &Path, sid: &str) -> Result<bool, Strin
                 && event["start_accepted"] == true
                 && event["work_id"].is_string()
                 && event["observed_work_id"] == event["work_id"];
-            found |= event["kind"] == "task_bound" || named_start;
+            found |= event["kind"] == "task_bound"
+                || named_start
+                || (include_prompt && event["kind"] == "prompt");
         })?;
         Ok(found)
     })
