@@ -1237,4 +1237,6 @@ same continuation locator. The ordinary wait operation remains synchronous.
 
 ## One-time report language
 
+A request for the current report alone uses `memory_save` with `report: true` and optional task, workspace and language selectors. It returns the current capsule digest and records provision in the connection's session. Task history and workflow phase stay unchanged. Omit `report_language` unless the user explicitly requests a report language in this turn.
+
 When the user asks for one report in a specific language, the agent requests `memory_save` with `report: true` and `report_language: "en"` or `"zh"`, then returns `user_report.text` directly, including on hosts with MessageDisplay. A bare `Cord report:` line uses the stored report-language setting or the conversation signal. A one-time choice leaves the setting unchanged. An unsupported language or an override without `report: true` is rejected before saving.

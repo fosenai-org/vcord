@@ -54,6 +54,17 @@ pub(crate) fn truthy(value: Option<&Value>) -> bool {
     }
 }
 
+/// Only the delivery options can accompany a report-only read.
+pub(crate) fn report_only(args: &Map<String, Value>) -> bool {
+    args.get("report").and_then(Value::as_bool) == Some(true)
+        && args.keys().all(|key| {
+            matches!(
+                key.as_str(),
+                "report" | "report_language" | "workspace" | "work_id"
+            )
+        })
+}
+
 /// Common workspace argument grammar used by the native transports.
 pub(crate) fn workspace_of(default: &Path, args: &Map<String, Value>) -> Result<PathBuf, String> {
     let ws = match args.get("workspace") {

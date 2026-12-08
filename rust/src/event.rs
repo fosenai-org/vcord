@@ -196,7 +196,13 @@ pub fn tool_event(host: &Value, workspace: &str) -> Result<Value, String> {
         event.insert("start".into(), Value::Bool(true));
         // observe_start decodes and validates the complete receipt once, before
         // projecting observation fields. Do not discard failure facts here.
-    } else if SAVE_TOOLS.iter().any(|suffix| name.ends_with(suffix)) {
+    } else if SAVE_TOOLS.iter().any(|suffix| name.ends_with(suffix))
+        && !((name == "memory_save" || name.ends_with("__memory_save"))
+            && host
+                .get("tool_input")
+                .and_then(Value::as_object)
+                .is_some_and(crate::input::report_only))
+    {
         event.insert("save".into(), Value::Bool(true));
         if let Some(response) = response {
             if let Some(response) = response.as_object() {
