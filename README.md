@@ -1,6 +1,13 @@
-# vcord
+# vcord — Active Memory / Active Focus
 
 [中文说明](README.zh-CN.md)
+
+vcord's goal is to let an agent hold the whole goal, structure, relations and
+boundaries of its task while it works. When the agent decides, vcord supplies
+the goal, basis and experience currently in force; it keeps actions serving the
+whole goal, pushes for correction when the work drifts, and shows the real
+cost. Resuming across sessions is only one of the cases it covers. This goal is
+open: tell us in Issues where vcord falls short of it, or help move it forward.
 
 vcord keeps a coding agent's current goal, requirements, boundaries, open
 obligations and evidence outside the model's context window. It hands them
