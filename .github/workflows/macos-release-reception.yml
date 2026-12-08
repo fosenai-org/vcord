@@ -1,0 +1,76 @@
+name: macOS release reception
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: [.github/workflows/macos-release-reception.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  reception:
+    name: Apple Silicon release reception
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      RUSTUP_TOOLCHAIN: 1.95.0
+      SOURCE_REV: ${{ github.event.pull_request.base.sha || github.sha }}
+      TEST_TAG: v0.1.0
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ env.SOURCE_REV }}
+          persist-credentials: false
+
+      - name: Check the candidate and runner
+        run: |
+          set -eu
+          test "$(git rev-parse HEAD)" = "$SOURCE_REV"
+          test "$(uname -m)" = arm64
+          mkdir "$RUNNER_TEMP/results"
+          git rev-parse HEAD HEAD^{tree} > "$RUNNER_TEMP/results/revision.txt"
+          sw_vers
+          uname -m
+
+      - name: Build and receive the release archive
+        env:
+          CARGO_TARGET_DIR: ${{ runner.temp }}/cargo-target
+        run: |
+          set -eu
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          cargo fetch --locked --manifest-path rust/Cargo.toml
+          sh scripts/build-native.sh --out "$RUNNER_TEMP/native"
+          for binary in cord-plg-native cord-plg-bootstrap; do
+            test "$(lipo -archs "$RUNNER_TEMP/native/$binary")" = arm64
+          done
+          release="$RUNNER_TEMP/release/$TEST_TAG"
+          sh scripts/make-release.sh --version "$TEST_TAG" --native "$RUNNER_TEMP/native/cord-plg-native" --out "$release"
+          (cd "$release" && shasum -a 256 install.sh *.tar.gz) > "$RUNNER_TEMP/results/asset.sha256"
+          python3 tests/acceptance/mac-release-reception.py --release "$release" --tag "$TEST_TAG" --out "$RUNNER_TEMP/reception"
+          cp "$RUNNER_TEMP/reception/report.json" "$RUNNER_TEMP/results/"
+      - name: Seal the tested archive for the release maintainer
+        if: vars.MACOS_RECEPTION_RECIPIENT != '' && (github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository)
+        env:
+          RECIPIENT_PEM: ${{ vars.MACOS_RECEPTION_RECIPIENT }}
+        run: |
+          set -eu
+          receipt="$RUNNER_TEMP/results"
+          archive="vcord-$TEST_TAG-macos-arm64.tar.gz"
+          cd "$RUNNER_TEMP/release/$TEST_TAG"
+          shasum -a 256 -c "$receipt/asset.sha256"
+          shasum -a 256 -c "$archive.sha256"
+          printf '%s\n' "$RECIPIENT_PEM" > "$RUNNER_TEMP/recipient.pem"
+          tar -cf "$RUNNER_TEMP/accepted-files.tar" "$archive" "$archive.sha256"
+          openssl cms -encrypt -binary -aes-256-cbc -outform DER \
+            -in "$RUNNER_TEMP/accepted-files.tar" -out "$RUNNER_TEMP/accepted-files.cms" \
+            "$RUNNER_TEMP/recipient.pem"
+          mv "$RUNNER_TEMP/accepted-files.cms" "$receipt/"
+      - name: Retain the reception report and digests
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: macos-reception-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/results/
+          if-no-files-found: error
+          retention-days: 7
