@@ -4,6 +4,7 @@ LICENSE
 NOTICE
 README.md
 README.zh-CN.md
+SECURITY.md
 THIRD_PARTY_NOTICES.txt
 bin/adapters/loading-points/README.md
 bin/adapters/loading-points/claude-code.json
