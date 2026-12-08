@@ -1262,7 +1262,13 @@ fn execute(o: &mut Options) -> Result<i32, String> {
         if o.mode == "json" {
             println!("{reply}");
         } else {
-            print!("{}", cord_plg_kernel::task_report::render(&reply));
+            let once = std::env::var("CORD_PLG_REPORT_LANG_ONCE").ok();
+            let zh =
+                cord_plg_kernel::task_report::report_in_chinese(&o.prefix, once.as_deref(), "");
+            print!(
+                "{}",
+                cord_plg_kernel::task_report::render_localized(&reply, zh)
+            );
         }
         return Ok(0);
     }

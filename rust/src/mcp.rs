@@ -637,11 +637,11 @@ fn instructions() -> String {
                 Run tests via verify for recorded evidence. Before stopping, memory_save only changes \
                 (stage_note, unresolved_add/unresolved_done, next); other fields inherit. Record the whole goal \
                 and constraints once. Use backed_by for evidence and interpretations for your reading. \
-                For workflows, request phase via memory_save; only the runtime decides. \
+                Request workflow phase via memory_save. For a language request, use report:true with report_language and return user_report.text directly. \
                 {}", if crate::hook_runtime::message_display_registered() {
-                    "Ordinary turns carry no report. At a delivery point (handoff open for review, batch settled, slice merged or installed, or on request) end the reply with a line that says only `Cord report:`; the display hook expands it."
+                    "Ordinary turns carry no report. Otherwise at a delivery point (review, settled batch, merge, install or request) end the reply with a line that says only `Cord report:`; the display hook expands it."
                 } else {
-                    "Ordinary turns carry no report. At a delivery point (handoff open for review, batch settled, slice merged or installed, or on request) call memory_save with report:true and append its user_report.text verbatim, unfolded, to the reply. A bare `Cord report:` line is not expanded here; if the report is unavailable say so, never invent it."
+                    "Ordinary turns carry no report. At a delivery point (review, settled batch, merge, install or request) call memory_save with report:true and append its user_report.text verbatim, unfolded, to the reply. If unavailable, say so. A bare `Cord report:` is not expanded here."
                 })
 }
 
@@ -831,10 +831,10 @@ fn tools_for(tiers: bool) -> Value {
                "required":["kind","expected_parent"],"additionalProperties":false},
              "stage_note": {"type": "string", "description": "One line: where the work is now."},
              "unresolved_add": {"type": "array", "items": {"anyOf": [{"type": "string"},
-                 {"type": "object", "description": "A short obligation statement with the recorded instruction it comes from (session + prompt sha256 from memory_start history:{kind:prompt}). The statement stays within the field limit; the instruction text is not restated.",
+                 {"type": "object", "description": "Short obligation linked to its recorded instruction (session + prompt sha256 from memory_start history:{kind:prompt}). Do not restate the instruction.",
                   "properties": {"text": {"type": "string"}, "source": {"type": "object", "properties": {"kind": {"const": "prompt"}, "session": {"type": "string"}, "sha256": {"type": "string"}}, "required": ["session", "sha256"], "additionalProperties": false}},
                   "required": ["text", "source"], "additionalProperties": false}]}},
-             "backed_by": {"type": "array", "description": "Link a requirement (relation: its structure id, or text: its exact text or sha256:… ref) to what backs it: {check: an id in .cord/verify.json}, {run: a verify recording.execution_id}, or for a process rule {paths: {unchanged: [\"tests/**\"]}} (Cord reads from Git whether they changed). criterion: one sentence on what the check asserts; a criterion alone is a declaration without a check. A claim that names no requirement is kept unbound, not as coverage. Cord checks the check or run exists and reports current, stale or failed; it does not judge coverage.",
+             "backed_by": {"type": "array", "description": "Link a requirement (relation: its structure id, or text: its exact text or sha256:… ref) to what backs it: {check: an id in .cord/verify.json}, {run: a verify recording.execution_id}, or for a process rule {paths: {unchanged: [\"tests/**\"]}} (Cord reads from Git whether they changed). criterion: one sentence on what the check asserts; a criterion alone is a declaration without a check. Unbound claims count separately. Cord checks existence and freshness, not coverage.",
                  "items": {"type": "object", "properties": {"text": {"type": "string"}, "relation": {"type": "string"}, "check": {"type": "string"}, "run": {"type": "string"}, "criterion": {"type": "string", "maxLength": 2000},
                      "paths": {"type": "object", "properties": {"unchanged": {"type": "array", "minItems": 1, "maxItems": 10, "items": {"type": "string", "maxLength": 200}}}, "required": ["unchanged"], "additionalProperties": false}}, "additionalProperties": false}},
              "project_ref": {"type":"object", "properties":{"project_id":{"type":"string"},"adopted_revision":{"type":"integer","minimum":1},"adopted_digest":{"type":"string"}},"required":["project_id","adopted_revision","adopted_digest"],"additionalProperties":false},
@@ -854,6 +854,7 @@ fn tools_for(tiers: bool) -> Value {
              "constraints_add": {"type": "array", "items": {"type": "string"}},
              "next": {"type": "string", "description": "The single next step."},
              "report": {"type": "boolean", "description": "Full report at delivery; default false."},
+             "report_language": {"type":"string","enum":["en","zh"],"description":"This report only; requires report:true."},
              "fields": {"type": "object",
                  "description": "Replace only changed whole fields (e.g. objective or constraints); omitted fields inherit.",
                  "properties": fields, "additionalProperties": false},
@@ -1861,6 +1862,13 @@ fn memory_save_with_context(
     args: &Map<String, Value>,
     context: Option<&work_selection::TaskContext>,
 ) -> Result<Value, Failure> {
+    let language = match args.get("report_language") {
+        None => None,
+        Some(value) => match (args.get("report").and_then(Value::as_bool), value.as_str()) {
+            (Some(true), Some(lang @ ("en" | "zh"))) => Some(lang),
+            _ => return invalid("report_language requires report:true and en or zh"),
+        },
+    };
     let ws = workspace_of(server, args)?;
     let work_id = work_of(args)?;
     let work = Selection::parse(work_id.as_deref()).map_err(Failure::Invalid)?;
@@ -2168,16 +2176,21 @@ fn memory_save_with_context(
                     json!({"report_status":"unavailable", "reason":"task_changed_after_save", "capsule_sha256": capsule_now})
                 }
                 Ok(report) => {
-                    let language = latest_instruction
-                        .as_ref()
-                        .and_then(|i| i["text"].as_str().map(str::to_owned))
-                        .unwrap_or_else(|| {
-                            format!(
+                    let instruction = latest_instruction.as_ref().and_then(|i| i["text"].as_str());
+                    let fallback;
+                    let text = match instruction {
+                        Some(text) => text,
+                        None => {
+                            let result = &report["result_part"];
+                            fallback = format!(
                                 "{} {}",
-                                report["result_part"]["objective"], report["result_part"]["stage"]
-                            )
-                        });
-                    let zh = crate::task_report::speaks_chinese(&language);
+                                result["objective"].as_str().unwrap_or(""),
+                                result["stage"].as_str().unwrap_or("")
+                            );
+                            &fallback
+                        }
+                    };
+                    let zh = crate::task_report::report_in_chinese(&server.prefix, language, text);
                     let events = connection_events.as_ref().expect("checked above");
                     let mut counts = crate::hook_runtime::counts_for_events(
                         &server.prefix,

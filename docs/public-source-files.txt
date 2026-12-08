@@ -321,6 +321,7 @@ tests/acceptance/registration-history-decision.sh
 tests/acceptance/repo-identity.sh
 tests/acceptance/repo-task-addressing.sh
 tests/acceptance/report-chain.sh
+tests/acceptance/report-language.py
 tests/acceptance/report-ledger-projection.sh
 tests/acceptance/report-task-line.sh
 tests/acceptance/requirements-sync.py

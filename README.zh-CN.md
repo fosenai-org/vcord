@@ -41,6 +41,11 @@ vcord 作为一个本地原生程序运行。agent 通过宿主 hook、三个 MC
 - **交付时报告。** `vcord memory report` 说明这项工作验证了什么、还有什么没结、花了多少。
   [任务报告](docs/contracts/task-report-v0.md)
 
+用 `vcord config report-language en`、`zh` 或 `auto` 设置报告标签的语言。
+默认的 `auto` 在聊天中跟随最近一条用户指令，终端报告默认用英文。
+`vcord --lang zh memory report` 只让当前终端报告用中文。任务名、进展和引用的证据保留原文。
+
+
 ## 宿主与入口
 
 安装器为它找到的宿主接线。每一部分（指令、hook、MCP）分别配置、分别报告。

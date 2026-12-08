@@ -74,6 +74,7 @@ Memory (agents run these; you can too):
   memory export --experience [--with-text] [<file>]  Verified trajectories with their cost (cord-experience/v1, JSON lines)
   memory stats [<days>]   What the ledger says about real use here: sessions, first-screen size, validity, closures
   memory gc --dry-run     Read-only reference inventory; no deletion or archive application
+  config report-language [auto|en|zh]  Show or save the report language
   memory report           What this work verified and what it cost (result, process, cost)
   memory project                 Manage project proposals and confirmations (JSON on stdin; recorded user confirmation required)
   memory details --field F --capsule SHA [--from N] [--offset N] [--max-bytes N]  Read whole items the first screen left out (memory_start details)
@@ -158,6 +159,7 @@ Usage: vcord <command> [options]
   memory export --experience [--with-text] [<file>]  导出已核实的轨迹和成本
   memory stats [<days>]   查看会话、首屏、验证与收尾统计
   memory gc --dry-run     只读盘点引用
+  config report-language [auto|en|zh]  查看或设置报告语言
   memory report           查看工作的结果、过程与成本
   memory project          管理项目提议与确认（从标准输入读取 JSON）
   memory details --field F --capsule SHA [--from N] [--offset N] [--max-bytes N]  补读首屏省略的条目
@@ -833,6 +835,14 @@ while [ $# -gt 0 ]; do
     try|action|effect|owner|workspace|ui|loop)
       die failed "$1 is retired from standalone Cord PLG"
       ;;
+    config)
+      [ -z "${CMD:-}" ] || die failed "unexpected argument: $1"
+      [ "${2:-}" = report-language ] || die failed "usage: vcord config report-language [auto|en|zh]"
+      CMD=config
+      shift 2
+      REPORT_SETTING=
+      case "${1:-}" in auto|en|zh) REPORT_SETTING=$1; shift ;; esac
+      ;;
     workflow)
       if [ -z "${CMD:-}" ]; then
         CMD=workflow
@@ -1326,11 +1336,72 @@ print_kv() {
   printf '%s: %s\n' "$1" "$2"
 }
 
+# The installer and config command both hold the install parent lock when writing.
+ui_settings() {
+  python3 -I - "$@" <<'PYUI'
+import json
+import os
+import stat
+import sys
+import tempfile
+
+source, destination, key, value = sys.argv[1:]
+settings = {}
+try:
+    fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+except FileNotFoundError:
+    pass
+else:
+    with os.fdopen(fd, "r", encoding="utf-8") as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 65536:
+            sys.exit("invalid ui.json")
+        settings = json.load(stream)
+        if not isinstance(settings, dict):
+            sys.exit("expected an object in ui.json")
+
+if not destination:
+    print(settings.get(key, "auto"))
+    sys.exit(0)
+if value:
+    settings[key] = value
+if settings:
+    with tempfile.NamedTemporaryFile(mode="w", dir=os.path.dirname(destination),
+                                     encoding="utf-8", delete=False) as stream:
+        temporary = stream.name
+        try:
+            json.dump(settings, stream, ensure_ascii=True)
+            stream.flush()
+            os.fsync(stream.fileno())
+            os.replace(temporary, destination)
+        finally:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+PYUI
+}
+
 write_ui() {
-  [ -n "$PREFERRED_LANG" ] || return 0
-  python3 -S -c 'import json,sys
-json.dump({"lang": sys.argv[1]}, open(sys.argv[2], "w"))
-' "$PREFERRED_LANG" "$1/$UI_REL"
+  ui_settings "$PREFIX/$UI_REL" "$1/$UI_REL" lang "$PREFERRED_LANG"
+}
+
+cmd_report_language() {
+  if [ -n "$REPORT_SETTING" ]; then
+    lock_install_parent "$(dirname "$PREFIX")"
+  fi
+  [ ! -L "$PREFIX" ] && owned_dir "$PREFIX" || die failed "expected an installed vcord prefix"
+  setting=$REPORT_SETTING
+  if [ -n "$setting" ]; then
+    ui_settings "$PREFIX/$UI_REL" "$PREFIX/$UI_REL" report_language "$setting" || die failed "could not save report language"
+  else
+    setting=$(ui_settings "$PREFIX/$UI_REL" "" report_language "") || die failed "could not read report language"
+  fi
+  case "$setting" in auto|en|zh) ;; *) die failed "invalid saved report language" ;; esac
+  if [ "$JSON_MODE" -eq 1 ]; then
+    trap - EXIT
+    printf '{"report_language":"%s"}\n' "$setting"
+  else
+    printf '%s\n' "$setting"
+  fi
 }
 
 human_cli_path() {
@@ -2608,6 +2679,7 @@ except Exception: print("memory: "+open(sys.argv[1]).read().strip())' "$_tmp/err
 
 run_command() {
   case "$CMD" in
+    config) cmd_report_language ;;
     install) cmd_install ;;
     doctor) cmd_doctor ;;
     uninstall) cmd_uninstall ;;

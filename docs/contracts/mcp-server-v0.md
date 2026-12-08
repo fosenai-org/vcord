@@ -1234,3 +1234,7 @@ or switch the connection's selected task. A control receipt without a terminal
 native observation is not verification evidence. Full and compact retain the
 same continuation locator. The ordinary wait operation remains synchronous.
 <!-- check: tests/acceptance/local-verification.sh -->
+
+## One-time report language
+
+When the user asks for one report in a specific language, the agent requests `memory_save` with `report: true` and `report_language: "en"` or `"zh"`, then returns `user_report.text` directly, including on hosts with MessageDisplay. A bare `Cord report:` line uses the stored report-language setting or the conversation signal. A one-time choice leaves the setting unchanged. An unsupported language or an override without `report: true` is rejected before saving.
