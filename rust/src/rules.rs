@@ -159,7 +159,11 @@ fn direct_directory(path: &Path, label: &str) -> Result<Option<PathBuf>, String>
     }
 }
 
-fn read_bounded_regular(path: &Path, maximum: u64, label: &str) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn read_bounded_regular(
+    path: &Path,
+    maximum: u64,
+    label: &str,
+) -> Result<Option<Vec<u8>>, String> {
     let before = match fs::symlink_metadata(path) {
         Ok(metadata) if metadata.file_type().is_symlink() || !metadata.is_file() => {
             return Err(format!(

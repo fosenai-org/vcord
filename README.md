@@ -65,6 +65,12 @@ sees and what it can do instead.
   verified, what is open, and what it cost.
   [Task report](docs/contracts/task-report-v0.md)
 
+Choose report labels with `vcord config report-language en`, `zh`, or `auto`.
+The default, `auto`, follows the latest conversation instruction and uses English
+in the terminal. Use `vcord --lang zh memory report` for a single terminal
+report. Task names, progress and quoted evidence keep their original wording.
+
+
 ## Hosts and entry points
 
 The installer wires the hosts it finds. Each part (instructions, hooks, MCP)

@@ -3851,7 +3851,11 @@ fn message_display(
         .find(|e| e["kind"] == "prompt")
         .and_then(|e| e["text"].as_str())
         .map(str::to_owned);
-    let zh = crate::task_report::speaks_chinese(session_prompt.as_deref().unwrap_or(delta));
+    let zh = crate::task_report::report_in_chinese(
+        prefix,
+        None,
+        session_prompt.as_deref().unwrap_or(delta),
+    );
     let delivered_here = |e: &Value| {
         e["kind"] == "report_delivered" && e["channel"] == "display" && event_work(e) == Some(work)
     };

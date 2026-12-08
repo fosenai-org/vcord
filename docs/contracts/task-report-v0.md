@@ -551,3 +551,7 @@ lock without waiting can rebuild and publish the catalog manifest; when that
 lock is busy, the reader still scans every session and publishes nothing.
 <!-- check: tests/acceptance/fixtures/write_time_readers.py :: busy_catalog_reads_all_sessions -->
 <!-- check: tests/acceptance/fixtures/write_time_readers.py :: catalog_recovers_after_release -->
+
+## Report language
+
+The installation-wide setting `vcord config report-language [auto|en|zh]` applies to newly generated report labels. With `auto` (the initial setting), terminal labels are English. In chat the latest user instruction supplies the language signal. Quoted names and code are excluded; ambiguous or absent language evidence defaults to English. Without an instruction, the display hook can use the reply and MCP can use the saved task text. A single terminal report accepts `vcord --lang en memory report` or `--lang zh`. User and agent text retains its original wording. Retrieval by report ID returns the recorded text and digest in the original language.

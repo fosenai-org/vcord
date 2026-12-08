@@ -744,7 +744,7 @@ pub(crate) fn display_report(
                 .and_then(latest_in_window)
                 .and_then(|i| i["text"].as_str().map(str::to_owned))
         });
-        let zh = speaks_chinese(prompt.as_deref().unwrap_or(&reply_text));
+        let zh = report_in_chinese(&prefix, None, prompt.as_deref().unwrap_or(&reply_text));
         let report = report_from_window(&prefix, &workspace, work, window.as_ref())?;
         Ok((report, zh))
     })
@@ -1913,28 +1913,50 @@ pub fn completion_report(r: &Value) -> Value {
 }
 
 /// Render the workflow completion facts and agent declarations separately.
+macro_rules! report_format {
+    ($zh:expr, $en:literal, $cn:literal $(, $arg:expr)* $(,)?) => {
+        if $zh { format!($cn $(, $arg)*) } else { format!($en $(, $arg)*) }
+    }
+}
+
 pub fn completion_report_lines(report: &Value) -> Vec<String> {
-    let mut lines = vec!["## Completion report (facts and claims kept apart)".to_owned()];
+    localized_completion_lines(report, false)
+}
+
+fn localized_completion_lines(report: &Value, zh: bool) -> Vec<String> {
+    let mut lines = vec![if zh {
+        "## 完成报告（区分事实与声明）"
+    } else {
+        "## Completion report (facts and claims kept apart)"
+    }
+    .to_owned()];
     let result = &report["result"]["value"];
-    lines.push(format!(
+    lines.push(report_format!(
+        zh,
         "- result: completion {} (eligible {}), closure recorded {}{}  [fact]",
+        "- 结果：完成状态 {}（具备资格 {}），已记录关闭 {}{}  [事实]",
         result["current_completion"].as_str().unwrap_or("unknown"),
         result["eligible"],
         result["closure_recorded"] == true,
         if result["carry_over"] == true {
-            ", carry-over"
+            if zh {
+                "，已结转"
+            } else {
+                ", carry-over"
+            }
         } else {
             ""
         }
     ));
     let req = &report["requirements"]["value"];
-    lines.push(format!(
-        "- requirements: {} — associated checks passing {}, without current backing {}, without criterion {}, one check shared by up to {}  [fact]",
+    lines.push(report_format!(zh, "- requirements: {} — associated checks passing {}, without current backing {}, without criterion {}, one check shared by up to {}  [fact]", "- 要求：{} 项，关联检查通过 {} 项，缺少当前依据 {} 项，缺少判据 {} 项，单个检查最多由 {} 项共用  [事实]",
         req["total"], req["associated_checks_passing"], req["without_current_backing"], req["without_criterion"], req["shared_backing_max"]
     ));
     for row in report["per_requirement"].as_array().into_iter().flatten() {
-        let mut parts = vec![format!(
+        let mut parts = vec![report_format!(
+            zh,
             "  - [{}] \"{}\" — status {} [fact]",
+            "  - [{}] “{}” — 状态 {} [事实]",
             row["kind"]
                 .as_str()
                 .unwrap_or("?")
@@ -1947,18 +1969,16 @@ pub fn completion_report_lines(report: &Value) -> Vec<String> {
         if let Some(globs) = row["by"]["value"]["paths"]["unchanged"].as_array() {
             let by = &row["by"]["value"];
             let total = by["violations_total"].as_u64().unwrap_or(0);
-            parts.push(format!(
-                "paths unchanged {} — {} [fact: net change since the first checkpoint, read from Git; a change undone before now and ignored files are not seen]",
+            parts.push(report_format!(zh, "paths unchanged {} — {} [fact: net change since the first checkpoint, read from Git; a change undone before now and ignored files are not seen]", "路径是否保持不变 {} — {} [事实：Git 相对首个保存点的净变化，已撤销的改动和被忽略的文件不可见]",
                 globs
                     .iter()
                     .filter_map(Value::as_str)
                     .collect::<Vec<_>>()
                     .join(", "),
                 if total == 0 {
-                    "no net change".to_owned()
+                    (if zh { "没有净变化" } else { "no net change" }).to_owned()
                 } else {
-                    format!(
-                        "{total} changed: {}",
+                    report_format!(zh, "{total} changed: {}", "{total} 处变化：{}",
                         by["violations"]
                             .as_array()
                             .into_iter()
@@ -1970,8 +1990,10 @@ pub fn completion_report_lines(report: &Value) -> Vec<String> {
                 }
             ));
         } else if let Some(by) = row["by"]["value"].as_object() {
-            parts.push(format!(
+            parts.push(report_format!(
+                zh,
                 "by {} [fact]",
+                "依据 {} [事实]",
                 by.iter()
                     .map(|(k, v)| format!("{k} {}", v.as_str().unwrap_or("")))
                     .collect::<Vec<_>>()
@@ -1979,14 +2001,18 @@ pub fn completion_report_lines(report: &Value) -> Vec<String> {
             ));
         }
         if let Some(c) = row["criterion"]["value"].as_str() {
-            parts.push(format!(
+            parts.push(report_format!(
+                zh,
                 "criterion \"{}\" [claim]",
+                "判据“{}” [声明]",
                 c.chars().take(80).collect::<String>()
             ));
         }
         if let Some(rd) = row["reading"]["value"].as_str() {
-            parts.push(format!(
+            parts.push(report_format!(
+                zh,
                 "reading \"{}\" [claim]",
+                "解读“{}” [声明]",
                 rd.chars().take(80).collect::<String>()
             ));
         }
@@ -2005,17 +2031,31 @@ pub fn completion_report_lines(report: &Value) -> Vec<String> {
                     )
                 })
                 .collect();
-            parts.push(format!("unspecified: {} [claim]", shown.join("; ")));
+            parts.push(report_format!(
+                zh,
+                "unspecified: {} [claim]",
+                "未明确：{} [声明]",
+                shown.join("; ")
+            ));
         }
         lines.push(parts.join(" — "));
     }
     for (key, label) in [
-        ("conflicts", "conflict"),
-        ("unchecked", "seen, not checked"),
+        ("conflicts", if zh { "冲突" } else { "conflict" }),
+        (
+            "unchecked",
+            if zh {
+                "已看到、未核查"
+            } else {
+                "seen, not checked"
+            },
+        ),
     ] {
         for f in report[key]["value"].as_array().into_iter().flatten() {
-            lines.push(format!(
+            lines.push(report_format!(
+                zh,
                 "- {label}: \"{}\" — {} → {}  [claim]",
+                "- {label}：“{}” — {} → {}  [声明]",
                 f["requirement"].as_str().unwrap_or(""),
                 f["point"].as_str().unwrap_or(""),
                 f["choice"].as_str().unwrap_or("")
@@ -2023,22 +2063,34 @@ pub fn completion_report_lines(report: &Value) -> Vec<String> {
         }
     }
     if req["unbound_claims"].as_u64().is_some_and(|n| n > 0) {
-        lines.push(format!(
+        lines.push(report_format!(
+            zh,
             "- claims saved without a requirement (not counted): {}  [fact]",
+            "- 未关联要求的声明（未计入）：{}  [事实]",
             req["unbound_claims"]
         ));
     }
     let u = &report["instructions_without_source_link"]["value"];
-    lines.push(format!(
+    lines.push(report_format!(
+        zh,
         "- instructions with no source link: {} of {}  [fact]",
-        u["count"], u["total"]
+        "- 没有来源链接的指令：{} / {}  [事实]",
+        u["count"],
+        u["total"]
     ));
     let lv = &report["last_verification"]["value"];
     lines.push(if lv.is_null() {
-        "- last verification: none recorded  [fact]".to_owned()
+        if zh {
+            "- 上次验证：无记录  [事实]"
+        } else {
+            "- last verification: none recorded  [fact]"
+        }
+        .to_owned()
     } else {
-        format!(
+        report_format!(
+            zh,
             "- last verification: {} ({}), {} edit(s) after it  [fact]",
+            "- 上次验证：{}（{}），之后有 {} 次编辑  [事实]",
             lv["outcome"].as_str().unwrap_or("?"),
             lv["command"]
                 .as_str()
@@ -2050,9 +2102,13 @@ pub fn completion_report_lines(report: &Value) -> Vec<String> {
         )
     });
     let c = &report["cost"]["value"];
-    lines.push(format!(
+    lines.push(report_format!(
+        zh,
         "- cost: {} tool calls, {} verification run(s), {} s verification  [fact]",
-        c["tool_calls"], c["verification_runs"], c["verification_time_s"]
+        "- 成本：{} 次工具调用，{} 次验证，验证耗时 {} 秒  [事实]",
+        c["tool_calls"],
+        c["verification_runs"],
+        c["verification_time_s"]
     ));
     lines
 }
@@ -2099,6 +2155,59 @@ pub struct TurnCounts {
 pub fn speaks_chinese(text: &str) -> bool {
     text.chars()
         .any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c) || ('\u{3400}'..='\u{4dbf}').contains(&c))
+}
+
+/// Resolve a newly rendered report. A retrieved report already has its own text.
+pub fn report_in_chinese(prefix: &Path, once: Option<&str>, text: &str) -> bool {
+    match once {
+        Some("zh") => return true,
+        Some("en") => return false,
+        _ => {}
+    }
+    let settings = rules::read_bounded_regular(&prefix.join("ui.json"), 65536, "UI settings")
+        .ok()
+        .flatten()
+        .and_then(|raw| serde_json::from_slice::<Value>(&raw).ok());
+    match settings
+        .as_ref()
+        .and_then(|v| v["report_language"].as_str())
+    {
+        Some("zh") => true,
+        Some("en") => false,
+        _ => conversation_in_chinese(text),
+    }
+}
+
+fn conversation_in_chinese(text: &str) -> bool {
+    // Quoted task names and code are data, even when their script differs
+    // from the surrounding instruction.
+    static QUOTED: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let quoted = QUOTED.get_or_init(|| {
+        regex::Regex::new(
+        r#"(?s)```.*?```|`[^`]*`|"[^"]*"|“[^”]*”|「[^」]*」|『[^』]*』|‘[^’]*’|(?:^|\s)'[^']*'"#
+    ).expect("report quote pattern")
+    });
+    let text = quoted.replace_all(text, " ");
+    let (mut han, mut words, mut foreign) = (0, 0, 0);
+    for line in text
+        .lines()
+        .filter(|line| crate::hook_runtime::report_marker(line).is_none())
+    {
+        words += line
+            .split(|c: char| !c.is_ascii_alphabetic())
+            .filter(|s| !s.is_empty())
+            .count();
+        for c in line.chars() {
+            match c {
+                '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}' => han += 1,
+                '\u{3040}'..='\u{30ff}' | '\u{ac00}'..='\u{d7af}' | '\u{1100}'..='\u{11ff}' => {
+                    foreign += 1
+                }
+                _ => {}
+            }
+        }
+    }
+    han > 0 && han >= words && foreign == 0
 }
 
 /// N6: a capsule's stage is this save's own statement only when the save
@@ -2788,11 +2897,21 @@ pub fn ledger_row(r: &Value, now: &str) -> Value {
 
 /// The human view of `report`.
 pub fn render(r: &Value) -> String {
+    render_localized(r, false)
+}
+
+pub fn render_localized(r: &Value, zh: bool) -> String {
     if r["result"] == "none" {
-        return format!(
+        return report_format!(
+            zh,
             "task report: {}\n{}",
-            r["next"].as_str().unwrap_or(""),
-            render_unassigned(&r["unassigned"])
+            "任务报告：{}\n{}",
+            if zh {
+                "尚未保存任务，请先用 memory_save 保存"
+            } else {
+                r["next"].as_str().unwrap_or("")
+            },
+            render_unassigned(&r["unassigned"], zh)
         );
     }
     let res = &r["result_part"];
@@ -2800,29 +2919,40 @@ pub fn render(r: &Value) -> String {
     let c = &r["cost"];
     let p = &r["process"];
     let mut out = String::new();
-    out.push_str("task report\n\nResult\n");
+    out.push_str(if zh {
+        "任务报告\n\n结果\n"
+    } else {
+        "task report\n\nResult\n"
+    });
     let pj = &res["project"];
     match pj["status"].as_str() {
-        Some(status @ ("current" | "needs_review")) => out.push_str(&format!(
+        Some(status @ ("current" | "needs_review")) => out.push_str(&report_format!(
+            zh,
             "  project goal: {} ({} r{}, adopted r{}: {status})\n",
+            "  项目目标：{}（{} 第 {} 版，已采纳第 {} 版：{status}）\n",
             pj["goal_text"].as_str().unwrap_or(""),
             pj["project_id"].as_str().unwrap_or(""),
             pj["revision"],
             pj["adopted_revision"]
         )),
-        Some("unavailable") => out.push_str(&format!(
+        Some("unavailable") => out.push_str(&report_format!(
+            zh,
             "  project goal: unavailable ({})\n",
+            "  项目目标：暂不可用（{}）\n",
             pj["reason"].as_str().unwrap_or("unknown")
         )),
         _ => {}
     }
     if let Some(objective) = res["objective"].as_str() {
-        out.push_str(&format!("  objective: {objective}\n"));
+        out.push_str(&report_format!(
+            zh,
+            "  objective: {objective}\n",
+            "  目标：{objective}\n"
+        ));
     }
     if let Some(status) = res["current_completion"]["status"].as_str() {
         let completion = &res["current_completion"];
-        out.push_str(&format!(
-            "  current completion eligibility: {status} (native workflow judgment; no transition performed)\n"
+        out.push_str(&report_format!(zh, "  current completion eligibility: {status} (native workflow judgment; no transition performed)\n", "  当前完成资格：{status}（工作流判定，未切换阶段）\n"
         ));
         let blocking: Vec<&str> = completion["blocking"]
             .as_array()
@@ -2831,74 +2961,95 @@ pub fn render(r: &Value) -> String {
             .filter_map(Value::as_str)
             .collect();
         if !blocking.is_empty() {
-            out.push_str(&format!(
+            out.push_str(&report_format!(
+                zh,
                 "  completion conditions: {}\n",
+                "  完成条件：{}\n",
                 blocking.join(", ")
             ));
         }
-        out.push_str(&format!(
+        out.push_str(&report_format!(
+            zh,
             "  closure recorded: {}{}\n",
+            "  已记录关闭：{}{}\n",
             res["closure_recorded"] == true,
             if res["closure_carry_over"] == true {
-                " (carry-over; no claim of objective success)"
+                if zh {
+                    "（结转，未声明目标达成）"
+                } else {
+                    " (carry-over; no claim of objective success)"
+                }
             } else {
                 ""
             }
         ));
     }
-    out.push_str(&format!(
+    out.push_str(&report_format!(
+        zh,
         "  obligations: {} closed ({} without evidence), {} open\n",
-        o["closed"], o["closed_without_evidence"], o["open"]
+        "  待办：已关闭 {} 项（其中 {} 项无证据），未关闭 {} 项\n",
+        o["closed"],
+        o["closed_without_evidence"],
+        o["open"]
     ));
-    out.push_str(&format!(
-        "  historical checks: verified after the last change: {} ({} check(s), {} failed); not current completion eligibility\n",
+    out.push_str(&report_format!(zh, "  historical checks: verified after the last change: {} ({} check(s), {} failed); not current completion eligibility\n", "  历史检查：上次改动后已验证：{}（共 {} 项，失败 {} 项）。当前完成资格另行判断。\n",
         if res["verified_after_last_change"] == true {
-            "yes"
+            if zh { "是" } else { "yes" }
         } else {
-            "no"
+            if zh { "否" } else { "no" }
         },
         res["final_verifications"],
         res["final_failed"]
     ));
-    for line in completion_report_lines(&completion_report(r)) {
+    for line in localized_completion_lines(&completion_report(r), zh) {
         out.push_str("  ");
         out.push_str(line.trim_start_matches("## "));
         out.push('\n');
     }
-    out.push_str(&format!(
+    out.push_str(&report_format!(
+        zh,
         "\nProcess\n  {} session(s), {} compaction(s), {} killed; {} checkpoint(s)\n",
-        p["sessions"], p["compactions"], p["killed_sessions"], r["work"]["checkpoints"]
+        "\n过程\n  {} 个会话，{} 次压缩，{} 个会话被终止，{} 个保存点\n",
+        p["sessions"],
+        p["compactions"],
+        p["killed_sessions"],
+        r["work"]["checkpoints"]
     ));
     // Resumption diagnostic: how many tool calls each session spent before its
     // first edit. Sessions work on different parts of the task, so this is a
     // number to look at, not a before/after comparison or a benefit.
     if let Some(steps) = p["steps_to_first_edit_per_session"].as_array() {
         let shown: Vec<String> = steps.iter().map(|v| v.to_string()).collect();
-        out.push_str(&format!(
-            "  tool calls before the first edit, per session: {} (diagnostic; sessions differ in what they work on)\n",
-            if shown.is_empty() { "none".to_owned() } else { shown.join(", ") }
+        out.push_str(&report_format!(zh, "  tool calls before the first edit, per session: {} (diagnostic; sessions differ in what they work on)\n", "  各会话首次编辑前的工具调用次数：{}（诊断值，各会话工作内容不同）\n",
+            if shown.is_empty() { (if zh { "无" } else { "none" }).to_owned() } else { shown.join(", ") }
         ));
     }
-    out.push_str(&format!(
-        "\nCost\n  {} s, {} tool calls; {} verification run(s), {} s complete known subtotal (iteration {} s, final {} s)\n",
+    out.push_str(&report_format!(zh, "\nCost\n  {} s, {} tool calls; {} verification run(s), {} s complete known subtotal (iteration {} s, final {} s)\n", "\n成本\n  {} 秒，{} 次工具调用；{} 次验证，完整计时的小计 {} 秒（迭代 {} 秒，最终 {} 秒）\n",
         c["wall_s"], c["tool_calls"], c["verification_runs"], c["verification_time_s"],
         c["iteration_verification_time_s"], c["final_verification_time_s"]
     ));
-    out.push_str(&format!(
+    out.push_str(&report_format!(
+        zh,
         "  {} run(s) with incomplete or unknown time; not full test time\n",
+        "  {} 次运行缺少完整耗时，以上并非总测试时间\n",
         c["verification_incomplete_time_runs"]
     ));
     if !c["full_suite_time_s"].is_null() {
-        out.push_str(&format!(
+        out.push_str(&report_format!(
+            zh,
             "  full suite: {} s of that\n",
+            "  其中全套测试 {} 秒\n",
             c["full_suite_time_s"]
         ));
     }
-    out.push_str(&format!(
+    out.push_str(&report_format!(
+        zh,
         "  re-runs of the same check on unchanged code: {} (up to {})\n",
-        c["redundant_verifications"], c["possibly_redundant_verifications"]
+        "  代码未变时重复运行相同检查：{} 次（最多 {} 次）\n",
+        c["redundant_verifications"],
+        c["possibly_redundant_verifications"]
     ));
-    out.push_str(&render_unassigned(&r["unassigned"]));
+    out.push_str(&render_unassigned(&r["unassigned"], zh));
     out
 }
 
@@ -3198,7 +3349,7 @@ pub fn render_history(h: &Value) -> String {
         };
         out.push_str(&format!("- {ts} {line}\n"));
     }
-    out.push_str(&render_unassigned(&h["unassigned"]));
+    out.push_str(&render_unassigned(&h["unassigned"], false));
     for fragment in h["fragments"].as_array().into_iter().flatten() {
         out.push_str(&format!(
             "\n{} record {} bytes {} (JSON fragment): {}\n",
@@ -3216,13 +3367,16 @@ pub fn render_history(h: &Value) -> String {
     out
 }
 
-fn render_unassigned(u: &Value) -> String {
+fn render_unassigned(u: &Value, zh: bool) -> String {
     if u["matched"].as_u64().unwrap_or(0) == 0 {
         return String::new();
     }
-    let mut text = format!(
+    let mut text = report_format!(
+        zh,
         "\nUnassigned world observations (outside this task's result and cost): {} of {}\n",
-        u["shown"], u["matched"]
+        "\n未归属的观察（不计入本任务结果与成本）：{} / {}\n",
+        u["shown"],
+        u["matched"]
     );
     for e in u["entries"].as_array().into_iter().flatten() {
         text.push_str(&format!(
@@ -3239,8 +3393,10 @@ fn render_unassigned(u: &Value) -> String {
                 .map(|o| format!(" ({o})"))
                 .unwrap_or_default()
         ));
-        text.push_str(&format!(
+        text.push_str(&report_format!(
+            zh,
             "  source: {} event_index={}\n",
+            "  来源：{} event_index={}\n",
             e["locator"]["path"].as_str().unwrap_or(""),
             e["locator"]["event_index"]
         ));
@@ -3251,6 +3407,39 @@ fn render_unassigned(u: &Value) -> String {
 #[cfg(test)]
 mod basis_tests {
     use super::*;
+
+    #[test]
+    fn report_language_uses_the_instruction_outside_quotes() {
+        for text in [
+            "Summarize the task named「發布」",
+            "Summarize `发布`",
+            "Cord report:",
+            "日本語で報告",
+            "",
+            "review 一下 SECURITY.md",
+            "123",
+            "「發布」",
+            "한국어 混合",
+        ] {
+            assert!(!super::conversation_in_chinese(text), "{text}");
+        }
+        for text in [
+            "交给 Codex",
+            "合并 PR",
+            "批 1–2，3 交 Codex",
+            "看一下 PR #42 的 CI 和 README",
+            "CI 过了就合并",
+            "先保留",
+            "please 更新",
+            "查 CI",
+            "继续。",
+            "完成。\n**Cord report：**",
+            "先看任务A，再看任务B。",
+            "总结「release notes」的进展。",
+        ] {
+            assert!(super::conversation_in_chinese(text), "{text}");
+        }
+    }
 
     #[test]
     fn report_summary_preserves_counts_and_does_not_mutate_details() {
