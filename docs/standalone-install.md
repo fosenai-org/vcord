@@ -2,6 +2,8 @@
 
 ## Mac 统一安装入口
 
+公开安装包按第一个非空的 `LC_ALL`、`LC_MESSAGES`、`LANG` 选择界面语言。中文语系显示中文，其余或未设置时显示英文。macOS 终端关闭语系环境变量时也使用英文。将 TAG 换成发行标签，运行 `sh install.sh TAG --lang zh` 或 `--lang en` 可保存偏好，升级会保留。只改变一次显示可用 `vcord --lang zh doctor`。
+
 使用对应 Release 页面给出的同一个安装命令。安装器自动识别 Intel 与
 Apple Silicon，包括 Rosetta 终端，并取得同版本的 native/bootstrap 配对包；
 用户不需要选择芯片、分别下载附件或安装 Linux、Colima、Docker、测试镜像。

@@ -61,6 +61,8 @@ MCP 工具，适用于任何 MCP 宿主：`memory_start`（读当前状态）、
 
 ## 安装
 
+公开安装包按第一个非空的 `LC_ALL`、`LC_MESSAGES`、`LANG` 选择界面语言。中文语系显示中文，其余或未设置时显示英文。macOS 终端关闭语系环境变量时也使用英文。将 TAG 换成发行标签，运行 `sh install.sh TAG --lang zh` 或 `--lang en` 可保存偏好，升级会保留。只改变一次显示可用 `vcord --lang zh doctor`。
+
 要求：Intel 或 Apple Silicon 的 macOS（会识别 Rosetta 终端），安装和管理需要 Python 3，Git 工作区需要 Git。日常使用不需要 Rust 工具链。
 
 首个版本发布前，请按[从源码构建](#从源码构建)一节安装。

@@ -299,11 +299,13 @@ tests/acceptance/mcp-upgrade-guard.sh
 tests/acceptance/p3-mcp-server.sh
 tests/acceptance/p3c-workflow-v0.sh
 tests/acceptance/pretool-fault.sh
+tests/acceptance/previous-release-upgrade.py
 tests/acceptance/process-task-binding.py
 tests/acceptance/process-task-binding.sh
 tests/acceptance/project-context.sh
 tests/acceptance/prompt-source.sh
 tests/acceptance/proposal-withdrawal.sh
+tests/acceptance/public-cli-language.py
 tests/acceptance/public/checks.txt
 tests/acceptance/public/closure.py
 tests/acceptance/public/mentions.txt

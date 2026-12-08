@@ -10,13 +10,15 @@
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-VERSION=; NATIVE=; LANG_DEFAULT=zh; OUT=; RELEASE_BASE=
+VERSION=; NATIVE=; LANG_DEFAULT=; OUT=; RELEASE_BASE=
 while [ $# -gt 0 ]; do
   case "$1" in
     --from) echo "Core --from is retired; use --native for the standalone pair" >&2; exit 2 ;;
     --version) [ $# -ge 2 ] || exit 2; VERSION=$2; shift 2 ;;
     --native) [ $# -ge 2 ] || exit 2; NATIVE=$2; shift 2 ;;
-    --lang) [ $# -ge 2 ] || exit 2; LANG_DEFAULT=$2; shift 2 ;;
+    --lang)
+      case "${2:-}" in zh|en) LANG_DEFAULT=$2 ;; *) echo "--lang must be zh or en" >&2; exit 2 ;; esac
+      shift 2 ;;
     --out) [ $# -ge 2 ] || exit 2; OUT=$2; shift 2 ;;
     --release-base) [ $# -ge 2 ] || exit 2; RELEASE_BASE=$2; shift 2 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
@@ -29,11 +31,10 @@ OUT=${OUT:-$ROOT/dist/$VERSION}
 mkdir -p "$OUT"
 STAGE=$(mktemp -d "${TMPDIR:-/tmp}/cord-plg-release.XXXXXX"); trap 'rm -rf "$STAGE"' EXIT
 NAME=vcord-$VERSION
-if [ -n "$NATIVE" ]; then
-  sh "$ROOT/scripts/make-private-pack.sh" --out "$STAGE/$NAME" --native "$NATIVE" --lang "$LANG_DEFAULT" >/dev/null
-else
-  sh "$ROOT/scripts/make-private-pack.sh" --out "$STAGE/$NAME" --lang "$LANG_DEFAULT" >/dev/null
-fi
+set -- --out "$STAGE/$NAME"
+if [ -n "$NATIVE" ]; then set -- "$@" --native "$NATIVE"; fi
+if [ -n "$LANG_DEFAULT" ]; then set -- "$@" --lang "$LANG_DEFAULT"; fi
+sh "$ROOT/scripts/make-private-pack.sh" "$@" >/dev/null
 PLATFORM=$(python3 - "$STAGE/$NAME" <<'PY'
 import pathlib,platform,struct,sys
 root=pathlib.Path(sys.argv[1])

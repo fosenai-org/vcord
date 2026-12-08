@@ -1846,14 +1846,85 @@ fn close_next(reason: &str) -> &'static str {
     }
 }
 
+fn human_command() -> &'static str {
+    if env::var("CORD_PLG_HUMAN_COMMAND").as_deref() == Ok("vcord") {
+        "vcord"
+    } else {
+        "cord-plg"
+    }
+}
+
+fn human_start_next(start: &Value, reason: &str, next: &str, zh: bool) -> String {
+    // Dynamic paths and task text are data. Substitute names only in generated guidance.
+    if let Some(binding) = start.get("binding").filter(|b| b.is_object()) {
+        let id = binding["work_id"].as_str().unwrap_or("");
+        let workspace = binding["workspace"].as_str().unwrap_or("");
+        if zh {
+            if reason == cord_plg_kernel::hook_runtime::BINDING_REGISTERED {
+                return format!("任务 {id} 已登记。请用 memory_start 选择工作区 {workspace} 和原 work_id {id}。");
+            }
+            return format!("无法在 {workspace} 继续原任务 {id}。请在该目录另开会话，运行 vcord --json start 并核对任务身份。原绑定未变。");
+        }
+        return next.replacen(
+            "and run `cord-plg --json start`; check its task identity",
+            "and run `vcord --json start`; check its task identity",
+            1,
+        );
+    }
+    if matches!(reason, "workspace_not_git" | "git_unavailable") {
+        let command = if next.ends_with(" --fresh") {
+            "vcord --json start --fresh"
+        } else {
+            "vcord --json start"
+        };
+        if zh {
+            return if reason == "workspace_not_git" {
+                format!("请切换到 Git 工作区后重新运行 {command}")
+            } else {
+                format!("请安装或修复 Git，再运行 {command}")
+            };
+        }
+        return next.replace("cord-plg --json start", "vcord --json start");
+    }
+    if next == start_projection::diagnostic_next(reason) {
+        if zh {
+            return match reason {
+                "workspace_head_drift" => "请保留保存点，在运行 vcord --json checkpoint create 之前确认代码基准。",
+                "workspace_head_unrelated" => "两个提交没有共同历史。请保留保存点，与用户确认工作身份后再考虑 vcord --json start --fresh。",
+                "workspace_head_unverifiable" => "请保留保存点，恢复或获取原提交后重试 vcord --json start。",
+                "workspace_identity_rotated" => "仓库身份已更改。请用 vcord memory migrate-identity 预览，核对后再加 --apply。",
+                "workspace_identity_ambiguous" => "有多个可能的旧身份。请保留记录并确认要继续的工作。",
+                "checkpoint_workspace_missing" => "请恢复原工作区，或请用户检查保留的保存点。",
+                "checkpoint_workspace_mismatch" => "请保留保存点，回原工作区运行 vcord --json start，或确认是独立工作后运行 vcord --json start --fresh。",
+                "workspace_path_untrusted" => "请返回非符号链接的规范工作区路径，再运行 vcord --json start。",
+                "checkpoint_format_retired" => "旧格式的保存点已保留。开始独立工作请运行 vcord --json start --fresh。",
+                _ => "请保留保存点，与用户核对保存的工作区身份后再继续。",
+            }.to_owned();
+        }
+        return next.replace("cord-plg ", "vcord ");
+    }
+    next.to_owned()
+}
+
 fn human_start(start: &Value) {
     let zh = env::var("CORD_PLG_LANG").as_deref() == Ok("zh");
+    let command = human_command();
+    let product = if command == "vcord" {
+        "vcord"
+    } else {
+        "Cord PLG"
+    };
     if let Some(id) = start["work_id"].as_str() {
-        println!("work_id: {id}\ncord-plg --json start --work-id {id}");
+        println!("work_id: {id}\n{command} --json start --work-id {id}");
     }
     if start["result"] != "ready" {
         let reason = start["reason_class"].as_str().unwrap_or("failed");
         let next = start["next"].as_str().unwrap_or("inspect the saved state");
+        let next = if command == "vcord" {
+            human_start_next(start, reason, next, zh)
+        } else {
+            next.to_owned()
+        };
         if zh {
             println!("状态：需要处理\n原因：{reason}\n下一步：{next}");
         } else {
@@ -1866,7 +1937,7 @@ fn human_start(start: &Value) {
     let workspace = start["workspace"].as_str().unwrap_or("");
     if zh {
         println!(
-            "✓ Cord PLG 已就绪\n模式：{}\n工作区：{}",
+            "✓ {product} 已就绪\n模式：{}\n工作区：{}",
             if closed {
                 "已结束"
             } else if resume {
@@ -1878,7 +1949,7 @@ fn human_start(start: &Value) {
         );
     } else {
         println!(
-            "✓ Cord PLG is ready\nMode: {}\nWorkspace: {}",
+            "✓ {product} is ready\nMode: {}\nWorkspace: {}",
             if closed {
                 "closed"
             } else if resume {
@@ -1933,7 +2004,11 @@ fn human_start(start: &Value) {
                 carried.join("; ")
             );
         }
-        if closed {
+        if closed && command == "vcord" && zh {
+            println!(
+                "此任务已结束。独立工作请运行 vcord start --new-task；也可明确重新规划原任务流程。"
+            );
+        } else if closed {
             println!(
                 "{}",
                 start["next"]
@@ -1941,9 +2016,9 @@ fn human_start(start: &Value) {
                     .unwrap_or("Use start --new-task for independent work.")
             );
         } else if zh {
-            println!("下一步：cord-plg memory save");
+            println!("下一步：{command} memory save");
         } else {
-            println!("Next: start the new work; cord-plg memory save when you stop");
+            println!("Next: start the new work; {command} memory save when you stop");
         }
     } else if zh {
         println!("下一步：在当前 Agent 中开始编码任务");
@@ -2276,6 +2351,16 @@ fn main() {
                         }
                     }
                     println!("{reply}");
+                } else if o.mode == "text" && human_command() == "vcord" {
+                    let retry = retry.replacen("cord-plg", "vcord", 1);
+                    if env::var("CORD_PLG_LANG").as_deref() == Ok("zh") {
+                        println!("vcord：{e}。读取时任务或代码发生变化。请在同一工作区重试 `{retry}`，核对返回的任务。请勿使用 --fresh 或 --new-task。");
+                    } else {
+                        println!(
+                            "vcord: {e}. {}",
+                            next.replace("cord-plg --json start", "vcord --json start")
+                        );
+                    }
                 } else {
                     println!("Cord continuation unavailable: {e}. {next}");
                 }
@@ -2332,10 +2417,15 @@ fn main() {
                 // The compatibility route's human wording.
                 println!("memory close: {e}\n  next: {}", close_next(&e));
             } else {
-                eprintln!("cord-plg native: {e}");
+                let command = if o.mode == "text" && o.op == "start" {
+                    human_command()
+                } else {
+                    "cord-plg"
+                };
+                eprintln!("{command} native: {e}");
                 if o.new_task {
                     if let Some(id) = o.work_id.as_deref() {
-                        eprintln!("Task was created: {id}. Retry cord-plg --json start --work-id {id}; do not repeat --new-task.");
+                        eprintln!("Task was created: {id}. Retry {command} --json start --work-id {id}; do not repeat --new-task.");
                     }
                 }
             }

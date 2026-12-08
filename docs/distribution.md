@@ -5,6 +5,10 @@ evaluation and evidence-backed reward projections. MCP is the agent entry.
 The optional environment package supplies the declared isolated execution path;
 Docker and Linux requirements belong to that package, not to every MCP user.
 
+## Installer language
+
+The public installer uses the first nonempty value of `LC_ALL`, `LC_MESSAGES`, and `LANG`. Chinese locales use Chinese. Other or missing locales use English, including when macOS Terminal does not set locale variables. To save a preference, run `sh install.sh TAG --lang en` or `--lang zh` with your release tag. Upgrades keep the saved choice. For one command, use `vcord --lang en doctor`. Pack builders can supply `--lang zh` or `--lang en` to set a package default.
+
 ## Buildable source
 
 `docs/distribution-source-files.txt` enumerates this limited source candidate:

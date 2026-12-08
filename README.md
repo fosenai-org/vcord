@@ -91,6 +91,8 @@ The command line reads and writes the same state: `vcord start --agent`,
 
 ## Install
 
+The public installer uses the first nonempty value of `LC_ALL`, `LC_MESSAGES`, and `LANG`. Chinese locales use Chinese. Other or missing locales use English, including when macOS Terminal does not set locale variables. To save a preference, run `sh install.sh TAG --lang en` or `--lang zh` with your release tag. Upgrades keep the saved choice. For one command, use `vcord --lang en doctor`.
+
 Requirements: macOS on Intel or Apple Silicon (a Rosetta terminal is
 detected), Python 3 for installation and management, and Git for Git
 workspaces. Normal use needs no Rust toolchain.

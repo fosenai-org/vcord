@@ -9,6 +9,7 @@ shell beta1-install-loading-points
 shell beta1-loading-points-json
 shell upgrade-migration
 shell vcord-command
+python tests/acceptance/public-cli-language.py
 shell vcord-host-registration
 shell vcord-tool-names
 python tests/acceptance/test_task6_archive_resolver.py
