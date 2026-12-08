@@ -116,6 +116,89 @@ class ReportLanguage(unittest.TestCase):
             self.assertEqual(rejected["structuredContent"]["reason_class"], "invalid_arguments")
             self.assertEqual(head(), before)
 
+    def test_report_only_on_active_workflow(self):
+        work = self.mcp("memory_start", new_task=True)["structuredContent"]["work_id"]
+        opened = self.mcp("memory_save", work_id=work, fields=self.fields, phase="frame")
+        self.assertFalse(opened.get("isError"), opened)
+        self.assertEqual(opened["structuredContent"]["workflow"]["phase"], "frame")
+        # Change only the next step. The saved report and a fresh connection's
+        # read then have identical task facts and no new progress to declare.
+        reference = self.report(work_id=work, next="Review the saved draft", report_language="en")
+        before = reference["capsule_sha256"]
+        ledger = self.prefix / "ledger/projections.jsonl"
+        original = ledger.read_bytes()
+
+        args = dict(workspace=str(self.work), work_id=work, report=True, report_language="en")
+        def request(i):
+            return dict(jsonrpc="2.0", id=i, method="tools/call",
+                        params=dict(name="memory_save", arguments=args))
+        replies = self.call(["vcord", "mcp"], "".join(json.dumps(request(i)) + "\n"
+                            for i in (1, 2)), "codex")
+        reports = []
+        for raw in replies.splitlines():
+            receipt = json.loads(raw)["result"]
+            self.assertFalse(receipt.get("isError"), receipt)
+            content = receipt["structuredContent"]
+            self.assertEqual(content["result"], "ready")
+            self.assertEqual(content["capsule_sha256"], before)
+            report = content["user_report"]
+            self.assertEqual(report["report_status"], "provided")
+            self.assertEqual(report["capsule_sha256"], before)
+            self.assertEqual(report["scope"]["task_id"], work)
+            self.assertEqual(report["text"].split("\n\n", 1)[1], reference["text"].split("\n\n", 1)[1])
+            reports.append(report)
+        first, second = reports
+        self.assertIsNone(first["scope"]["previous"])
+        self.assertEqual(second["scope"]["previous"]["report_sha256"], first["text_sha256"])
+        session = self.prefix / "sessions" / first["scope"]["session"] / "events.jsonl"
+        kinds = [json.loads(line)["kind"] for line in session.read_text().splitlines()]
+        self.assertEqual(kinds.count("report_delivered"), 2)
+        self.assertNotIn("mcp_save", kinds)
+        self.assertEqual(ledger.read_bytes(), original)
+        start = self.mcp("memory_start", work_id=work)["structuredContent"]
+        self.assertEqual(start["workflow"]["phase"], "frame")
+        replay = json.loads(self.call(["vcord", *shlex.split(first["retrieve"])[1:]]))
+        self.assertEqual(replay["text"], first["text"])
+        current = json.loads(self.call(["vcord", "--json", "memory", "report", "--work-id", work]))
+        self.assertEqual(current["work"]["capsule_sha256"], before)
+
+        sid = "report-only-host"
+        host_event = dict(session_id=sid, cwd=str(self.work), work_id=work)
+        self.call(["vcord", "start", "--hook"],
+                  json.dumps(dict(host_event, hook_event_name="SessionStart", source="startup")),
+                  "claude-code")
+        self.call(["vcord", "hook", "post-tool"],
+                  json.dumps(dict(host_event, hook_event_name="PostToolUse",
+                                  tool_name="mcp__vcord__memory_save", tool_use_id="report-only",
+                                  tool_input=args, tool_response=receipt)), "claude-code")
+        journal = self.prefix / "sessions" / sid / "events.jsonl"
+        observed, = [e for e in map(json.loads, journal.read_text().splitlines())
+                     if e.get("name") == "mcp__vcord__memory_save"]
+        self.assertNotIn("save", observed)
+        self.assertNotIn("save_accepted", observed)
+
+    def test_report_only_refusals(self):
+        self.assertTrue(self.mcp("memory_save", report=True).get("isError"))
+        saved = self.mcp("memory_save", fields=self.fields)["structuredContent"]
+        self.preference("zh")
+        self.env["CORD_PLG_MCP_DETAIL"] = "compact"
+        self.assertIn("**Cord report：任务进展**", self.report()["text"])
+        once = self.report(report_language="en")
+        self.assertEqual(once["capsule_sha256"], saved["capsule_sha256"])
+        self.assertIn("**Cord report: task update**", once["text"])
+        self.assertEqual(self.preference(), "zh")
+        ledger = self.prefix / "ledger/projections.jsonl"
+        before = ledger.read_bytes()
+        for args in ({"report_language": "en"}, {"report": True, "report_language": "auto"}):
+            reply = self.mcp("memory_save", **args)
+            self.assertTrue(reply.get("isError"), reply)
+            self.assertEqual(ledger.read_bytes(), before)
+        for args in ({}, {"report": False}, {"report": True, "fields": {}},
+                     {"report": True, "phase": "plan"}, {"report": True, "carry_over": True}):
+            reply = self.mcp("memory_save", **args)
+            self.assertTrue(reply.get("isError"), reply)
+            self.assertIn("nothing to save", str(reply))
+
     def test_display_marker_uses_prompt_or_stored_preference(self):
         sid = "report-language-fixture"
         def hook(command, **payload):

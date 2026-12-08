@@ -634,10 +634,10 @@ fn describe(server: &Server, params: &Value) -> Value {
 /// The server instructions as the host receives them.
 fn instructions() -> String {
     format!("Start with memory_start(workspace); its summary is navigation, not authority. \
-                Run tests via verify for recorded evidence. Before stopping, memory_save only changes \
-                (stage_note, unresolved_add/unresolved_done, next); other fields inherit. Record the whole goal \
-                and constraints once. Use backed_by for evidence and interpretations for your reading. \
-                Request workflow phase via memory_save. For a language request, use report:true with report_language and return user_report.text directly. \
+                Run tests via verify. Before stopping, memory_save only changes \
+                (stage_note, unresolved_add/unresolved_done, next); other fields inherit. Record the goal \
+                and constraints once. Use backed_by for evidence and interpretations for readings. \
+                For a report alone use report:true. Set report_language only on explicit request this turn; return user_report.text directly then. Otherwise omit it for preference or auto. \
                 {}", if crate::hook_runtime::message_display_registered() {
                     "Ordinary turns carry no report. Otherwise at a delivery point (review, settled batch, merge, install or request) end the reply with a line that says only `Cord report:`; the display hook expands it."
                 } else {
@@ -821,7 +821,7 @@ fn tools_for(tiers: bool) -> Value {
                  "additionalProperties": false}},
              "additionalProperties": false}},
         {"name": "memory_save",
-         "description": "Save changes only; omitted fields inherit. stage_note: progress; unresolved_add: obligations; unresolved_done: index or read ref plus evidence (Cord hashes workspace files). constraints_add and next add rules and plans. Whole fields replace. Runs are recorded automatically; record your conclusions. The runtime decides phase transitions.",
+         "description": "Save changes; omitted fields inherit. stage_note: progress; unresolved_add: obligations; unresolved_done: index or read ref plus evidence (Cord hashes workspace files). constraints_add and next add rules and plans. Whole fields replace. Runs are recorded; save conclusions. The runtime decides phase transitions.",
          "inputSchema": {"type": "object", "properties": {
              "workspace": {"type": "string"},
              "work_id": {"type":"string", "description":"Task id from memory_start; omit when bound."},
@@ -854,7 +854,7 @@ fn tools_for(tiers: bool) -> Value {
              "constraints_add": {"type": "array", "items": {"type": "string"}},
              "next": {"type": "string", "description": "The single next step."},
              "report": {"type": "boolean", "description": "Full report at delivery; default false."},
-             "report_language": {"type":"string","enum":["en","zh"],"description":"This report only; requires report:true."},
+             "report_language": {"type":"string","enum":["en","zh"],"description":"Only if explicitly requested this turn; otherwise omit."},
              "fields": {"type": "object",
                  "description": "Replace only changed whole fields (e.g. objective or constraints); omitted fields inherit.",
                  "properties": fields, "additionalProperties": false},
@@ -1130,15 +1130,13 @@ fn last_provision(prefix: &Path, conn_sid: &str, work: Selection<'_>) -> Value {
         .unwrap_or(Value::Null)
 }
 
-/// Record this connection's successful save reference before freezing the
-/// report range. Ordinary saves belong to the next requested report too.
-fn connection_save_events(
+/// Freeze this connection's event range after any real save has been recorded.
+fn connection_events(
     server: &Server,
     ws: &Path,
     work: Selection<'_>,
     sid: &str,
-    capsule: &Value,
-    progress: bool,
+    saved: Option<(&Value, bool)>,
 ) -> Result<Vec<Value>, String> {
     if crate::session::read_admission(&server.prefix, sid)?.is_none() {
         crate::session::open(
@@ -1150,12 +1148,14 @@ fn connection_save_events(
             &(server.now)(),
         )?;
     }
-    let mut e = json!({"kind":"mcp_save", "save_accepted":true,
+    if let Some((capsule, progress)) = saved {
+        let mut e = json!({"kind":"mcp_save", "save_accepted":true,
         "capsule_sha256":capsule, "stage_declared":progress});
-    if let Some(id) = work.id() {
-        e["work_id"] = json!(id);
+        if let Some(id) = work.id() {
+            e["work_id"] = json!(id);
+        }
+        crate::session::record(&server.prefix, sid, &e, &(server.now)())?;
     }
-    crate::session::record(&server.prefix, sid, &e, &(server.now)())?;
     let log = crate::session::read(&server.prefix, sid)?;
     Ok(log["events"].as_array().cloned().unwrap_or_default())
 }
@@ -1171,13 +1171,44 @@ fn provide_report(
     work: Selection<'_>,
     conn_sid: &str,
     capsule_now: &Value,
-    body: String,
-    zh: bool,
+    report: &Value,
+    language: Option<&str>,
+    latest_instruction: Option<&Value>,
     events: &[Value],
     task_id: &str,
-    project: &Value,
-    unreadable: Option<serde_json::Map<String, Value>>,
 ) -> Value {
+    let instruction = latest_instruction.and_then(|i| i["text"].as_str());
+    let fallback;
+    let text = match instruction {
+        Some(text) => text,
+        None => {
+            let result = &report["result_part"];
+            fallback = format!(
+                "{} {}",
+                result["objective"].as_str().unwrap_or(""),
+                result["stage"].as_str().unwrap_or("")
+            );
+            &fallback
+        }
+    };
+    let zh = crate::task_report::report_in_chinese(&server.prefix, language, text);
+    let mut counts = crate::hook_runtime::counts_for_events(
+        &server.prefix,
+        &ws.to_string_lossy(),
+        events,
+        work,
+        capsule_now.as_str(),
+    );
+    counts.execution_coverage_unknown = true;
+    let unreadable = counts
+        .saves_unavailable
+        .as_deref()
+        .map(|reason| crate::hook_runtime::unreadable_saves_fields(events, work, reason));
+    counts.saves_given_up = unreadable
+        .as_ref()
+        .is_some_and(|f| f.contains_key("saves_given_up"));
+    let body = crate::task_report::user_report_text(report, zh, Some(counts));
+    let project = &report["result_part"]["project"];
     let now = (server.now)();
     let last = events.iter().rposition(|e| {
         crate::hook_runtime::provision_advances(e)
@@ -1908,6 +1939,55 @@ fn memory_save_with_context(
         );
         return Ok(tool_result(&output, None));
     }
+    if crate::input::report_only(args) {
+        let selected;
+        let task = match context {
+            Some(task) => task,
+            None => {
+                selected =
+                    work_selection::TaskContext::select_readonly(&server.prefix, &ws, work.id())
+                        .map_err(Failure::Invalid)?;
+                &selected
+            }
+        };
+        let ws = &task.workspace;
+        let work = task.storage_selection();
+        let (report, latest) =
+            crate::task_report::report_with_latest_instruction(&server.prefix, ws, work)
+                .map_err(Failure::Invalid)?;
+        let snapshot = task.snapshot(&server.prefix).map_err(Failure::Invalid)?;
+        if crate::checkpoint_store::parent_finished(&server.prefix, &snapshot["capsule"])
+            .map_err(Failure::Invalid)?
+        {
+            return invalid("task_context_task_closed");
+        }
+        let capsule = &snapshot["digest"];
+        if report["work"]["capsule_sha256"] != *capsule {
+            return invalid("report_snapshot_changed");
+        }
+        let sid = format!("mcp-{}-{}", connection_id(), task.work_id);
+        let events = connection_events(server, ws, work, &sid, None).map_err(Failure::Invalid)?;
+        let provided = provide_report(
+            server,
+            ws,
+            work,
+            &sid,
+            capsule,
+            &report,
+            language,
+            latest.as_ref(),
+            &events,
+            &task.work_id,
+        );
+        if provided["report_status"] != "provided" {
+            return invalid(provided["reason"].as_str().unwrap_or("report_unavailable"));
+        }
+        let receipt = json!({"result":"ready", "work_id":task.work_id,
+            "capsule_sha256":capsule, "user_report":provided});
+        return Ok(
+            json!({"content":[{"type":"text","text":pretty(&receipt)}],"structuredContent":receipt}),
+        );
+    }
     let fields = match args.get("fields") {
         None | Some(Value::Null) => Map::new(),
         Some(Value::Object(map)) => map.clone(),
@@ -2088,7 +2168,7 @@ fn memory_save_with_context(
         let progress = args.contains_key("stage_note")
             || args.get("fields").is_some_and(|f| f.get("stage").is_some());
         let connection_events = task.as_ref().map_err(Clone::clone).and_then(|_| {
-            connection_save_events(server, &ws, work, &conn_sid, &capsule_now, progress)
+            connection_events(server, &ws, work, &conn_sid, Some((&capsule_now, progress)))
         });
         // Both views derive from one report; unavailable counts stay null.
         let mut latest_instruction = None;
@@ -2175,52 +2255,18 @@ fn memory_save_with_context(
                 Ok(report) if report["work"]["capsule_sha256"] != capsule_now => {
                     json!({"report_status":"unavailable", "reason":"task_changed_after_save", "capsule_sha256": capsule_now})
                 }
-                Ok(report) => {
-                    let instruction = latest_instruction.as_ref().and_then(|i| i["text"].as_str());
-                    let fallback;
-                    let text = match instruction {
-                        Some(text) => text,
-                        None => {
-                            let result = &report["result_part"];
-                            fallback = format!(
-                                "{} {}",
-                                result["objective"].as_str().unwrap_or(""),
-                                result["stage"].as_str().unwrap_or("")
-                            );
-                            &fallback
-                        }
-                    };
-                    let zh = crate::task_report::report_in_chinese(&server.prefix, language, text);
-                    let events = connection_events.as_ref().expect("checked above");
-                    let mut counts = crate::hook_runtime::counts_for_events(
-                        &server.prefix,
-                        &ws.to_string_lossy(),
-                        events,
-                        work,
-                        capsule_now.as_str(),
-                    );
-                    counts.execution_coverage_unknown = true;
-                    let unreadable = counts.saves_unavailable.as_deref().map(|reason| {
-                        crate::hook_runtime::unreadable_saves_fields(events, work, reason)
-                    });
-                    counts.saves_given_up = unreadable
-                        .as_ref()
-                        .is_some_and(|f| f.contains_key("saves_given_up"));
-                    let body = crate::task_report::user_report_text(report, zh, Some(counts));
-                    provide_report(
-                        server,
-                        &ws,
-                        work,
-                        &conn_sid,
-                        &capsule_now,
-                        body,
-                        zh,
-                        events,
-                        task_id,
-                        &report["result_part"]["project"],
-                        unreadable,
-                    )
-                }
+                Ok(report) => provide_report(
+                    server,
+                    &ws,
+                    work,
+                    &conn_sid,
+                    &capsule_now,
+                    report,
+                    language,
+                    latest_instruction.as_ref(),
+                    connection_events.as_ref().expect("checked above"),
+                    task_id,
+                ),
                 Err(reason) => {
                     json!({"report_status":"unavailable", "reason":reason, "capsule_sha256": capsule_now})
                 }
