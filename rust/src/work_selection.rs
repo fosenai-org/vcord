@@ -450,6 +450,30 @@ impl TaskContext {
         })
     }
 
+    /// Retain the existing selection lock while a caller acts on this
+    /// particular default head. A historical member of the chain is stale.
+    pub(crate) fn lock_current_default(
+        &self,
+        prefix: &Path,
+    ) -> Result<crate::checkpoint_store::ReadSelectionLock, String> {
+        let lock = crate::checkpoint_store::read_selection_lock(prefix, None)?;
+        let snapshot = crate::checkpoint_store::read_selected_snapshot_locked_for_work(
+            prefix,
+            &self.identity,
+            Selection::Default,
+            &lock,
+        )?
+        .ok_or("task_context_selection_missing")?;
+        if self.storage_work_id.is_some()
+            || snapshot["digest"] != self.anchor_digest
+            || snapshot["capsule"].get("task_address").is_some()
+            || crate::checkpoint_store::parent_finished(prefix, &snapshot["capsule"])?
+        {
+            return Err("task_binding_receipt_not_current".into());
+        }
+        Ok(lock)
+    }
+
     /// The selected capsule digest this context was built from.
     pub fn anchor_digest(&self) -> &str {
         &self.anchor_digest

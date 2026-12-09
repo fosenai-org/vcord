@@ -586,6 +586,7 @@ where
             &Value::Object(object.clone()),
             now,
             unix_time,
+            host,
             &mut auto,
             &mut reply,
         ),
@@ -1560,6 +1561,7 @@ fn post_tool<F>(
     host_event: &Value,
     now: &str,
     unix_time: f64,
+    host_name: &str,
     auto: &mut F,
     reply: &mut Reply,
 ) where
@@ -1756,7 +1758,7 @@ fn post_tool<F>(
     let effect = if !recorded {
         Some(false)
     } else if host_sid == sid && tool["start_accepted"] == true {
-        match binding_after_start(prefix, workspace, sid, host_event, &tool) {
+        match binding_after_start(prefix, workspace, sid, host_event, &tool, now, host_name) {
             Ok(bound) => read_only_effect(host_event, &tool, || bound),
             Err(error) => {
                 reply.error("post-tool task binding", error);
@@ -5865,6 +5867,8 @@ fn binding_after_start(
     sid: &str,
     host: &Value,
     tool: &Value,
+    now: &str,
+    host_name: &str,
 ) -> Result<Value, String> {
     let selected = registered_start_binding(prefix, workspace, sid, host, tool)?;
     if let Some(selected) = selected {
@@ -5893,7 +5897,110 @@ fn binding_after_start(
         verify_start_capsule(prefix, &context, host, tool)?;
         return Ok(bound);
     }
+    let input = &host["tool_input"];
+    if bound.is_null()
+        && host_name == "codex"
+        && host["session_id"] == sid
+        && host.get("attribution_error").is_none()
+        && host.get("work_id").is_none()
+        && matches!(
+            host["tool_name"].as_str(),
+            Some(
+                "mcp__vcord__memory_start"
+                    | "mcp__cord_memory__memory_start"
+                    | "mcp__cord-memory__memory_start"
+                    | "memory_start"
+            )
+        )
+        && input.is_object()
+        && input.get("work_id").is_none()
+        && !truthy(input.get("fresh"))
+        && !truthy(input.get("new_task"))
+        && input.get("details").is_none()
+        && input.get("history").is_none()
+    {
+        return bind_default_read(prefix, workspace, sid, host, tool, now);
+    }
     Ok(Value::Null)
+}
+
+/// Outcomes that only mean this read does not name the current default task.
+/// The window stays unbound; they are not hook failures.
+const DEFAULT_READ_NOT_BINDING: &[&str] = &[
+    "task_binding_receipt_not_current",
+    "task_context_no_saved_task",
+    "task_context_no_active_task",
+    "task_context_resource_mismatch",
+    "task_context_resource_unavailable",
+    "task_context_selection_missing",
+];
+
+/// A delegated turn can receive its instruction as tool output. A verified
+/// read may bind the session without recording that output as user speech.
+fn bind_default_read(
+    prefix: &Path,
+    workspace: &str,
+    sid: &str,
+    host: &Value,
+    tool: &Value,
+    now: &str,
+) -> Result<Value, String> {
+    match bind_current_default(prefix, workspace, sid, host, tool, now) {
+        Err(error) if DEFAULT_READ_NOT_BINDING.contains(&error.as_str()) => Ok(Value::Null),
+        outcome => outcome,
+    }
+}
+
+fn bind_current_default(
+    prefix: &Path,
+    workspace: &str,
+    sid: &str,
+    host: &Value,
+    tool: &Value,
+    now: &str,
+) -> Result<Value, String> {
+    let context = work_selection::TaskContext::select_readonly(prefix, Path::new(workspace), None)?;
+    if tool["observed_work_id"] != context.work_id
+        || tool["observed_capsule_sha256"] != context.anchor_digest()
+    {
+        return Err("task_binding_receipt_not_current".into());
+    }
+    if let Some(requested) = host["tool_input"].get("workspace") {
+        context.require_resource(Path::new(
+            requested.as_str().ok_or("task_context_resource_mismatch")?,
+        ))?;
+    }
+    let _turn = hook_state::serialize(prefix, sid).ok_or(TURN_UNAVAILABLE)?;
+    let mut state = hook_state::load(prefix, sid)?;
+    if state.as_value().get(TASK_BINDING).is_some()
+        || state.as_value()[READ_ONLY_RULED_OUT] == true
+        || session::has_binding_or_prompt(prefix, sid)?
+    {
+        return Ok(Value::Null);
+    }
+    // The session turn excludes a competing first instruction. The store
+    // lock pins the exact active head until we publish the session binding.
+    let _selection = context.lock_current_default(prefix)?;
+    let binding = json!({"work_id":context.work_id, "workspace":workspace,
+        "storage_work_id":null, "generation":context.generation, "anchor_digest":context.anchor_digest()});
+    let record = |kind: &str| -> Result<(), String> {
+        if session::record(
+            prefix,
+            sid,
+            &json!({"kind":kind,"task_id":context.work_id,
+            "workspace":workspace,"source":"start_receipt"}),
+            now,
+        )? != true
+        {
+            return Err("task_binding_record_unavailable".into());
+        }
+        Ok(())
+    };
+    record("task_bind_attempted")?;
+    state.set_value(TASK_BINDING, binding.clone());
+    hook_state::save(prefix, sid, &mut state)?;
+    record("task_bound")?;
+    Ok(binding)
 }
 
 fn registered_start_binding(
@@ -6591,6 +6698,95 @@ mod tests {
         )
         .unwrap();
         (prefix, workspace)
+    }
+
+    #[test]
+    fn only_the_current_default_receipt_can_establish_an_unbound_window() {
+        let (prefix, workspace) = fixture("default-start-receipt");
+        let prefix = fs::canonicalize(prefix).unwrap();
+        let workspace = fs::canonicalize(workspace).unwrap();
+        let cwd = workspace.to_str().unwrap();
+        let now = "2026-01-01T00:00:00Z";
+        for args in [
+            vec!["init", "-q"],
+            vec![
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=test@example.invalid",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--allow-empty",
+                "-qm",
+                "base",
+            ],
+        ] {
+            assert!(std::process::Command::new("git")
+                .args(args)
+                .current_dir(&workspace)
+                .status()
+                .unwrap()
+                .success());
+        }
+        fs::write(
+            prefix.join("owner"),
+            "kind=cord-plg-prefix\ninstaller=cord-plg-plg-0\n",
+        )
+        .unwrap();
+        let save = |stage: &str| {
+            let fields = json!({"objective":"Read the task","stage":stage,"constraints":[],
+                "unresolved":[],"evidenceRefs":[],"next":"Review"});
+            crate::checkpoint_prepare::save_declared(
+                &prefix,
+                &workspace,
+                &serde_json::to_vec(&fields).unwrap(),
+                now,
+                "agent",
+            )
+            .unwrap();
+            work_selection::TaskContext::select_readonly(&prefix, &workspace, None).unwrap()
+        };
+        let first = save("first");
+        let receipt = |c: &work_selection::TaskContext| {
+            json!({
+            "observed_work_id":c.work_id, "observed_capsule_sha256":c.anchor_digest()})
+        };
+        let current = save("second");
+        let host = json!({"session_id":"read","tool_input":{"workspace":cwd}});
+        start(&prefix, &workspace, "read");
+        assert!(
+            bind_default_read(&prefix, cwd, "read", &host, &receipt(&first), now)
+                .unwrap()
+                .is_null()
+        );
+        assert!(session_is_unbound_at_start(&prefix, "read").unwrap());
+        let foreign =
+            json!({"session_id":"read","tool_input":{"workspace":"/nonexistent/elsewhere"}});
+        assert!(
+            bind_default_read(&prefix, cwd, "read", &foreign, &receipt(&current), now)
+                .unwrap()
+                .is_null()
+        );
+        assert!(session_is_unbound_at_start(&prefix, "read").unwrap());
+        let bound =
+            bind_default_read(&prefix, cwd, "read", &host, &receipt(&current), now).unwrap();
+        assert_eq!(bound["anchor_digest"], current.anchor_digest());
+        assert_eq!(bound["work_id"], current.work_id);
+        assert!(
+            bind_default_read(&prefix, cwd, "read", &host, &receipt(&current), now)
+                .unwrap()
+                .is_null()
+        );
+        let journal = fs::read_to_string(prefix.join("sessions/read/events.jsonl")).unwrap();
+        let bound_rows: Vec<Value> = journal
+            .lines()
+            .map(|line| serde_json::from_str::<Value>(line).unwrap())
+            .filter(|row| row["kind"] == "task_bound")
+            .collect();
+        assert_eq!(bound_rows.len(), 1);
+        assert_eq!(bound_rows[0]["source"], "start_receipt");
+        fs::remove_dir_all(prefix.parent().unwrap()).unwrap();
     }
 
     #[test]
