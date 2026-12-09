@@ -258,6 +258,64 @@ tool('saved-edited', 'Write', dict(file_path=str(work / 'h')), dict(type='create
 check('saved_then_edited_keeps_reminder', stop('saved-edited').get('decision') == 'block')
 (work / 'h').unlink()
 
+# A delegated Codex window gets its instruction as tool output, never as a
+# first prompt. Its verified read of the current default task binds it; a read
+# that does not name that task leaves it unbound without a hook failure.
+delegated, elsewhere = box / 'delegated', box / 'elsewhere'
+for repo in (delegated, elsewhere):
+    repo.mkdir()
+    subprocess.run(['git', 'init', '-q'], cwd=repo, check=True)
+    subprocess.run(['git', '-c', 'user.name=x', '-c', 'user.email=x@y', 'commit', '-q',
+                    '--allow-empty', '-m', 'base'], cwd=repo, check=True)
+env['CORD_PLG_HOST'] = 'codex'
+work, home = elsewhere, work
+mcp('memory_save', dict(fields=dict(objective='Elsewhere'), stage_note='Other workspace'))
+foreign_read = mcp('memory_start', dict(full=True))[1]
+work = delegated
+mcp('memory_save', dict(fields=dict(objective='Delegated read'), stage_note='Default task'))
+
+
+def binding_failures():
+    rows = (prefix / 'ledger' / 'projections.jsonl').read_text().splitlines()
+    return sum('post-tool task binding' in json.loads(row).get('stages', [])
+               for row in rows if '"hook_error"' in row)
+
+
+def delegated_read(sid, response=None, **tool_input):
+    invoke(['start', '--hook'], event(sid, 'SessionStart', source='startup'))
+    response = response or mcp('memory_start', dict(full=True))[1]
+    tool(sid, 'mcp__vcord__memory_start', {'workspace': str(work), 'full': True, **tool_input},
+         response, 1)
+    return binding(sid)
+
+
+failures = binding_failures()
+bound = delegated_read('delegated')
+rows = [json.loads(row) for row in
+        (prefix / 'sessions' / 'delegated' / 'events.jsonl').read_text().splitlines()]
+check('delegated_read_binds_default_task',
+      bound.get('work_id') and [r.get('source') for r in rows if r['kind'] == 'task_bound']
+      == ['start_receipt'] and not any(r['kind'] == 'prompt' for r in rows))
+check('delegated_read_only_is_not_held', 'decision' not in stop('delegated'))
+
+delegated_read('delegated-edit')
+(work / 'g').write_text('delegated change\n')
+check('delegated_read_then_change_keeps_reminder',
+      stop('delegated-edit').get('decision') == 'block')
+(work / 'g').unlink()
+
+check('delegated_foreign_receipt_stays_unbound',
+      not delegated_read('delegated-foreign', foreign_read)
+      and stop('delegated-foreign').get('decision') == 'block')
+check('delegated_foreign_request_stays_unbound',
+      not delegated_read('delegated-request', None, workspace=str(elsewhere)))
+moved = mcp('memory_start', dict(full=True))[1]
+mcp('memory_save', dict(stage_note='Head moved after the read'))
+check('delegated_moved_head_stays_unbound', not delegated_read('delegated-moved', moved))
+check('declined_bindings_are_not_hook_failures', binding_failures() == failures)
+work = home
+del env['CORD_PLG_HOST']
+
 (box / 'counts').write_text(f'{sum(checks)} {sum(not x for x in checks)}\n')
 PY
 read ok_count bad_count <"$BOX/counts"

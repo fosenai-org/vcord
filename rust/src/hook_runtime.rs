@@ -5924,9 +5924,34 @@ fn binding_after_start(
     Ok(Value::Null)
 }
 
+/// Outcomes that only mean this read does not name the current default task.
+/// The window stays unbound; they are not hook failures.
+const DEFAULT_READ_NOT_BINDING: &[&str] = &[
+    "task_binding_receipt_not_current",
+    "task_context_no_saved_task",
+    "task_context_no_active_task",
+    "task_context_resource_mismatch",
+    "task_context_resource_unavailable",
+    "task_context_selection_missing",
+];
+
 /// A delegated turn can receive its instruction as tool output. A verified
 /// read may bind the session without recording that output as user speech.
 fn bind_default_read(
+    prefix: &Path,
+    workspace: &str,
+    sid: &str,
+    host: &Value,
+    tool: &Value,
+    now: &str,
+) -> Result<Value, String> {
+    match bind_current_default(prefix, workspace, sid, host, tool, now) {
+        Err(error) if DEFAULT_READ_NOT_BINDING.contains(&error.as_str()) => Ok(Value::Null),
+        outcome => outcome,
+    }
+}
+
+fn bind_current_default(
     prefix: &Path,
     workspace: &str,
     sid: &str,
@@ -6730,7 +6755,19 @@ mod tests {
         let current = save("second");
         let host = json!({"session_id":"read","tool_input":{"workspace":cwd}});
         start(&prefix, &workspace, "read");
-        assert!(bind_default_read(&prefix, cwd, "read", &host, &receipt(&first), now).is_err());
+        assert!(
+            bind_default_read(&prefix, cwd, "read", &host, &receipt(&first), now)
+                .unwrap()
+                .is_null()
+        );
+        assert!(session_is_unbound_at_start(&prefix, "read").unwrap());
+        let foreign =
+            json!({"session_id":"read","tool_input":{"workspace":"/nonexistent/elsewhere"}});
+        assert!(
+            bind_default_read(&prefix, cwd, "read", &foreign, &receipt(&current), now)
+                .unwrap()
+                .is_null()
+        );
         assert!(session_is_unbound_at_start(&prefix, "read").unwrap());
         let bound =
             bind_default_read(&prefix, cwd, "read", &host, &receipt(&current), now).unwrap();
